@@ -18,3 +18,13 @@ CREATE TABLE IF NOT EXISTS board_files (
   created INTEGER NOT NULL,
   PRIMARY KEY (board_id, file_id)
 );
+CREATE TABLE IF NOT EXISTS board_members (
+  board_id TEXT NOT NULL,
+  email TEXT NOT NULL,
+  role TEXT NOT NULL,
+  status TEXT NOT NULL,
+  invited_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (board_id, email)
+);
+CREATE INDEX IF NOT EXISTS board_members_email ON board_members (email, status);

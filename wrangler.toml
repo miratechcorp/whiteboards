@@ -13,6 +13,15 @@ binding = "DB"
 database_name = "whiteboard"
 database_id = "2fe9ed9a-a028-4a44-b338-668d1cac036c"
 
+# One live room per board: relays edits and cursors over WebSockets, saves to D1.
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "BoardRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["BoardRoom"]
+
 [vars]
 AUTH_MODE = "access"
 TEAM_DOMAIN = "little-shadow-d02c.cloudflareaccess.com"

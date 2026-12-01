@@ -26,7 +26,7 @@ Both official sets come unmodified from the `@squinch/pack-aws@0.24.0` and `@squ
 
 Anyone can sign in with an email code. The Access policy "Anyone with an email address"
 allows everyone, and the Worker accepts any verified email when `OPEN_SIGNUP = "true"`.
-Each person only sees and edits their own boards (every query is filtered by their email).
+Each person only sees their own boards and boards shared with them (see Sharing below).
 Set `OPEN_SIGNUP` to anything else, and the policy back to named emails, to close it again.
 
 The addresses in `ALLOWED_EMAILS` are the owners: they are exempt from the per-person limits.
@@ -42,10 +42,38 @@ Cloudflare free-plan limits this runs into:
 - D1: 500 MB per database, 5 million rows read and 100,000 rows written per day (resets 00:00 UTC). Over a daily limit, queries fail until the reset; data is kept.
 - Workers: 100,000 requests per day and 10 ms CPU per request.
 
+## Sharing and live editing
+
+The board owner opens **Share**, enters one or more emails and picks **Can edit** or **Can view**.
+There's no email sending (Cloudflare only sends mail to arbitrary addresses on Workers Paid), so:
+- the invite shows on the person's boards page the next time they sign in with that email, and also when
+  they open the board link; they **Accept** or **Decline**;
+- the dialog gives a **Copy board link** button and an **Email them the link** mailto that opens the owner's mail app.
+
+Until an invite is accepted the board stays closed to that person. The owner can change someone's access or
+remove them at any time; it takes effect on open sessions straight away. Members can leave a board from their
+boards page. Only the owner can rename, delete or share a board. Up to 100 people per board.
+
+Live editing runs through a Durable Object (`BoardRoom`, one per board, SQLite class with WebSocket hibernation):
+- everyone on the board gets each change within about a tenth of a second, plus live cursors and names;
+- changes merge per shape (higher version wins), so two people editing different shapes never overwrite each other;
+- viewers' sessions open in view mode and the room rejects any edit they send;
+- the room saves to D1 two seconds after the last change and when the last person leaves;
+- an editor who loses the connection keeps working; changes are kept on the device and sent on reconnect.
+
+Free-plan limits for live sessions (Durable Objects on Workers Free):
+- 100,000 Durable Object requests a day; WebSocket messages count 20 to 1, so about 2 million live updates a day.
+- 13,000 GB-s of duration a day. Hibernation means an idle room costs nothing; an active session costs only while messages flow.
+- 5 GB total Durable Object storage (the room keeps its scene in memory and in D1, not in its own storage).
+
+A team of about ten drawing for an hour sends well under the daily allowance.
+
 ## API
 
-`GET /api/me` · `GET|POST /api/boards` · `GET|PUT|PATCH|DELETE /api/boards/:id` · `PUT /api/boards/:id/files/:fileId`.
-`PUT` takes `baseVersion` and returns 409 if the board changed elsewhere (no silent overwrites).
+`GET /api/me` · `GET /api/invites` · `POST /api/invites/:id/accept|decline` · `GET|POST /api/boards` ·
+`GET|PATCH|DELETE /api/boards/:id` · `GET /api/boards/:id/ws` (WebSocket) · `PUT /api/boards/:id/thumbnail` ·
+`GET|POST /api/boards/:id/members` · `PATCH|DELETE /api/boards/:id/members/:email` · `GET|PUT /api/boards/:id/files/:fileId`.
+Board contents are saved through the WebSocket only.
 
 ## Develop
 
@@ -61,7 +89,6 @@ deploying through the Cloudflare API.
 
 ## Next ideas
 
-- Real-time collaboration (Durable Object + WebSocket, reconcileElements)
 - Self-host Excalidraw (Vite build + Workers static assets) instead of esm.sh
-- Share a read-only link to a board; board folders/search; templates
+- Event-storming templates (colour-coded notes for events, commands, aggregates, policies); board folders/search
 - Images in R2 instead of D1 rows (current limit about 1.4 MB per image)
