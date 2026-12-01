@@ -32,6 +32,7 @@ class ApiError extends Error {
   constructor(status, body) {
     super((body && body.error) || ("HTTP " + status));
     this.status = status;
+    this.body = body || {};
   }
 }
 
@@ -124,12 +125,17 @@ function ErrorBox(props) {
   );
 }
 
+function mb(n) {
+  return (Math.max(0, n) / 1000000).toFixed(1) + " MB";
+}
+
 // ---------- board list ----------
 
 function Home() {
   const [boards, setBoards] = useState(null);
   const [error, setError] = useState(null);
   const [me, setMe] = useState("");
+  const [quota, setQuota] = useState(null);
 
   function load() {
     api("GET", "/api/boards").then(function (d) { setBoards(d.boards); }).catch(setError);
@@ -139,14 +145,19 @@ function Home() {
     document.title = "Whiteboard";
     applyTheme(getTheme());
     load();
-    api("GET", "/api/me").then(function (d) { setMe(d.email); }).catch(function () {});
+    api("GET", "/api/me").then(function (d) { setMe(d.email); if (d.limit) setQuota(d); }).catch(function () {});
   }, []);
 
   async function createBoard() {
     try {
       const d = await api("POST", "/api/boards", { name: "Untitled board" });
       navigate("/b/" + d.board.id);
-    } catch (e) { setError(e); }
+    } catch (e) {
+      if (e.message === "board_limit") alert("You can have up to " + e.body.limit + " boards. Delete one to make room for a new one.");
+      else if (e.message === "storage_full") alert("The whiteboard is out of space right now, so new boards can’t be made. Please try again later.");
+      else if (e.message === "quota") alert("You’ve used all your storage. Delete a board or remove large images to make room.");
+      else setError(e);
+    }
   }
 
   async function rename(b, ev) {
@@ -174,6 +185,8 @@ function Home() {
     h("div", { className: "home-head" },
       h("h1", null, "Boards"),
       me ? h("span", { className: "who" }, me) : null,
+      quota ? h("span", { className: "who", title: "Storage used by your boards and images" },
+        mb(quota.used) + " of " + mb(quota.limit) + " used") : null,
       h("button", { className: "btn", onClick: toggleTheme, title: "Light or dark" }, "◐"),
       h("button", { className: "btn primary", onClick: createBoard }, "+ New board")
     ),
@@ -209,6 +222,8 @@ const STATUS_TEXT = {
   conflict: "Changed elsewhere",
   signed_out: "Signed out",
   too_large: "Board too large to save",
+  quota: "Out of storage",
+  storage_full: "Server out of space",
 };
 
 function BoardPage(props) {
@@ -329,6 +344,12 @@ function BoardPage(props) {
       } else if (e.status === 401) {
         setStatus("signed_out");
         setBanner({ text: "Your sign-in expired. Your changes are kept on this device until you sign in again.", action: "Sign in again" });
+      } else if (e.message === "quota") {
+        setStatus("quota");
+        setBanner({ text: "You’ve used all your storage, so this board can’t be saved. Your changes are kept on this device. Delete a board or remove large images to make room." });
+      } else if (e.message === "storage_full") {
+        setStatus("storage_full");
+        setBanner({ text: "The whiteboard is out of space right now, so changes can’t be saved. They’re kept on this device." });
       } else if (e.status === 413) {
         setStatus("too_large");
         setBanner({ text: "This board is too large to save. Try removing big images or long pen drawings." });
@@ -350,7 +371,12 @@ function BoardPage(props) {
     }).then(function () {
       s.savedFiles.add(f.id);
     }).catch(function (e) {
-      if (e.status === 413) {
+      if (e.message === "quota" || e.message === "storage_full") {
+        s.failedFiles.add(f.id);
+        setBanner({ text: e.message === "quota"
+          ? "You’ve used all your storage, so that image wasn’t saved. Delete a board or remove large images to make room."
+          : "The whiteboard is out of space right now, so that image wasn’t saved." });
+      } else if (e.status === 413) {
         s.failedFiles.add(f.id);
         setBanner({ text: "That image is too big to save (about 1.4 MB at most). It will be missing next time." });
       }
@@ -526,7 +552,7 @@ function BoardPage(props) {
   }
 
   function topRight(isMobile) {
-    const bad = status === "error" || status === "conflict" || status === "signed_out" || status === "too_large";
+    const bad = status === "error" || status === "conflict" || status === "signed_out" || status === "too_large" || status === "quota" || status === "storage_full";
     return h("div", { className: "wb-top" },
       h("span", { className: "wb-status" + (bad ? " bad" : "") }, STATUS_TEXT[status] || ""),
       h("div", { className: "wb-notes", title: "Add a sticky note" },

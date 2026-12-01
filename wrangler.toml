@@ -18,6 +18,8 @@ AUTH_MODE = "access"
 TEAM_DOMAIN = "little-shadow-d02c.cloudflareaccess.com"
 POLICY_AUD = "4c13402ab10dad6b1e091b55852a7ebf35cb9f2eac6f4e6b184223b18d03ac13"
 # ALLOWED_EMAILS (owner addresses, comma separated) is a secret: wrangler secret put ALLOWED_EMAILS
+# "true" lets anyone with a verified email sign in (the Access policy must allow everyone too).
+OPEN_SIGNUP = "true"
 
 [[routes]]
 pattern = "whiteboard.orangecastle.net"

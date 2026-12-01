@@ -22,6 +22,26 @@ The **Shapes** button (top right) opens a panel with three tabs. Click a tile to
 
 Both official sets come unmodified from the `@squinch/pack-aws@0.24.0` and `@squinch/pack-azure@0.24.0` npm packages and are loaded through jsDelivr when the tab opens. A placed icon is copied into the board's files, so saved boards don't depend on the CDN. Icons are never recoloured or edited, as both licences require.
 
+## Open sign-up and free-plan limits
+
+Anyone can sign in with an email code. The Access policy "Anyone with an email address"
+allows everyone, and the Worker accepts any verified email when `OPEN_SIGNUP = "true"`.
+Each person only sees and edits their own boards (every query is filtered by their email).
+Set `OPEN_SIGNUP` to anything else, and the policy back to named emails, to close it again.
+
+The addresses in `ALLOWED_EMAILS` are the owners: they are exempt from the per-person limits.
+
+Guards in `worker/index.js`:
+- 8 MB of boards and images per person (`USER_QUOTA_BYTES`). Over it, saves and image uploads get 413 `quota`; the app says so and keeps unsaved changes on the device.
+- 50 boards per person (`MAX_BOARDS_PER_USER`), 403 `board_limit`.
+- Images up to about 1.4 MB each (`MAX_FILE_BYTES`, as a data URL).
+- When the database passes 450 MB (`DB_SOFT_LIMIT_BYTES`), anything that adds data gets 507 `storage_full` for everyone.
+
+Cloudflare free-plan limits this runs into:
+- Zero Trust: 50 users (seats). A seat is taken when someone signs in. Seats expire after a month of inactivity (Zero Trust organization setting), so returning users take a seat again.
+- D1: 500 MB per database, 5 million rows read and 100,000 rows written per day (resets 00:00 UTC). Over a daily limit, queries fail until the reset; data is kept.
+- Workers: 100,000 requests per day and 10 ms CPU per request.
+
 ## API
 
 `GET /api/me` · `GET|POST /api/boards` · `GET|PUT|PATCH|DELETE /api/boards/:id` · `PUT /api/boards/:id/files/:fileId`.

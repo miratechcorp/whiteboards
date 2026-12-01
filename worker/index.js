@@ -9,6 +9,13 @@ import SHAPES_JS from "./shapes.txt";
 const MAX_SCENE_BYTES = 1900000;
 const MAX_FILE_BYTES = 1900000;
 
+// Guards for open sign-up, so one person can't use up the free plan.
+// Owners (the addresses in ALLOWED_EMAILS) are exempt from the per-person
+// limits; everyone is stopped by the database-wide guard.
+const USER_QUOTA_BYTES = 8000000; // about 8 MB of boards and images per person
+const MAX_BOARDS_PER_USER = 50;
+const DB_SOFT_LIMIT_BYTES = 450000000; // D1 Free stops at 500 MB per database
+
 const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "same-origin",
@@ -96,9 +103,45 @@ async function verifyAccess(request, env) {
   const aud = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
   if (aud.indexOf(env.POLICY_AUD) === -1) return null;
   const email = String(payload.email || "").toLowerCase();
-  const allowed = String(env.ALLOWED_EMAILS || "").toLowerCase().split(",").map(function (s) { return s.trim(); }).filter(Boolean);
-  if (!email || allowed.indexOf(email) === -1) return null;
+  if (!email || email.indexOf("@") < 1) return null;
+  if (isOpenSignup(env)) return email;
+  if (ownerEmails(env).indexOf(email) === -1) return null;
   return email;
+}
+
+function ownerEmails(env) {
+  return String(env.ALLOWED_EMAILS || "").toLowerCase().split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+}
+
+function isOpenSignup(env) {
+  return String(env.OPEN_SIGNUP || "").toLowerCase() === "true";
+}
+
+function isExempt(env, owner) {
+  return ownerEmails(env).indexOf(owner) !== -1;
+}
+
+// How much this person stores, and how big the whole database is.
+async function usage(env, owner) {
+  const r = await env.DB.prepare(
+    "SELECT (SELECT COUNT(*) FROM boards WHERE owner = ?1) AS boards, " +
+    "(SELECT COALESCE(SUM(LENGTH(elements) + LENGTH(app_state) + COALESCE(LENGTH(thumbnail), 0)), 0) FROM boards WHERE owner = ?1) + " +
+    "(SELECT COALESCE(SUM(LENGTH(f.data_url)), 0) FROM board_files f JOIN boards b ON b.id = f.board_id WHERE b.owner = ?1) AS used"
+  ).bind(owner).all();
+  const row = (r.results && r.results[0]) || {};
+  return {
+    boards: Number(row.boards) || 0,
+    used: Number(row.used) || 0,
+    dbSize: (r.meta && Number(r.meta.size_after)) || 0,
+  };
+}
+
+function quotaError(env, owner, u, extra) {
+  if (u.dbSize > DB_SOFT_LIMIT_BYTES) return json({ error: "storage_full" }, 507);
+  if (!isExempt(env, owner) && u.used + extra > USER_QUOTA_BYTES) {
+    return json({ error: "quota", used: u.used, limit: USER_QUOTA_BYTES }, 413);
+  }
+  return null;
 }
 
 // ---------- API ----------
@@ -140,7 +183,11 @@ async function handleApi(request, env, url) {
   const method = request.method;
   const seg = path.split("/").filter(Boolean); // ["api", "boards", id, "files", fileId]
 
-  if (path === "/api/me" && method === "GET") return json({ email: owner });
+  if (path === "/api/me" && method === "GET") {
+    if (isExempt(env, owner)) return json({ email: owner });
+    const u = await usage(env, owner);
+    return json({ email: owner, used: u.used, limit: USER_QUOTA_BYTES, boards: u.boards, maxBoards: MAX_BOARDS_PER_USER });
+  }
 
   if (seg[1] !== "boards") return json({ error: "not_found" }, 404);
 
@@ -154,6 +201,12 @@ async function handleApi(request, env, url) {
     }
     if (method === "POST") {
       const body = await readJson(request, 10000);
+      const u = await usage(env, owner);
+      if (!isExempt(env, owner) && u.boards >= MAX_BOARDS_PER_USER) {
+        return json({ error: "board_limit", limit: MAX_BOARDS_PER_USER }, 403);
+      }
+      const full = quotaError(env, owner, u, 0);
+      if (full) return full;
       const id = crypto.randomUUID();
       const t = nowIso();
       const name = cleanName(body.name);
@@ -196,6 +249,12 @@ async function handleApi(request, env, url) {
       const appState = JSON.stringify(body.appState && typeof body.appState === "object" ? body.appState : {});
       if (elements.length > MAX_SCENE_BYTES) return json({ error: "too_large" }, 413);
       const thumb = typeof body.thumbnail === "string" && body.thumbnail.length < 300000 ? body.thumbnail : null;
+      const oldSize = row.elements.length + row.app_state.length + (row.thumbnail ? row.thumbnail.length : 0);
+      const newSize = elements.length + appState.length + (thumb !== null ? thumb.length : (row.thumbnail ? row.thumbnail.length : 0));
+      if (newSize > oldSize) {
+        const full = quotaError(env, owner, await usage(env, owner), newSize - oldSize);
+        if (full) return full;
+      }
       const t = nowIso();
       const next = body.baseVersion + 1;
       const res = await env.DB.prepare(
@@ -231,6 +290,8 @@ async function handleApi(request, env, url) {
     const dataURL = String(body.dataURL || "");
     if (!dataURL.startsWith("data:")) return json({ error: "bad_file" }, 400);
     if (dataURL.length > MAX_FILE_BYTES) return json({ error: "too_large" }, 413);
+    const full = quotaError(env, owner, await usage(env, owner), dataURL.length);
+    if (full) return full;
     await env.DB.prepare(
       "INSERT OR REPLACE INTO board_files (board_id, file_id, mime_type, data_url, created) VALUES (?, ?, ?, ?, ?)"
     ).bind(id, fileId, String(body.mimeType || "application/octet-stream").slice(0, 100), dataURL, Number(body.created) || Date.now()).run();
