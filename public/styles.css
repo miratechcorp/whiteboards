@@ -17,11 +17,12 @@ body.dark { background: #121212; color: #e3e3e3; }
   padding: 8px 14px; font-size: 14px; cursor: pointer;
 }
 .btn:hover { background: #f1f3f5; }
-.btn.primary { background: #6965db; border-color: #6965db; color: #fff; }
-.btn.primary:hover { background: #5753c9; }
+.btn.primary { background: #ff9138; border-color: #ff9138; color: #1e1e1e; font-weight: 600; }
+.btn.primary:hover { background: #f57f22; border-color: #f57f22; }
 body.dark .btn { background: #232329; border-color: #3d3d44; }
 body.dark .btn:hover { background: #2e2e35; }
-body.dark .btn.primary { background: #a8a5ff; border-color: #a8a5ff; color: #121212; }
+body.dark .btn.primary { background: #ff9138; border-color: #ff9138; color: #121212; }
+body.dark .btn.primary:hover { background: #ffa257; border-color: #ffa257; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px; }
 .card {
   background: #fff; border: 1px solid #e9ecef; border-radius: 12px; overflow: hidden;
@@ -87,7 +88,7 @@ body.dark .error-box { background: #1e1e22; border-color: #862e2e; }
   flex: 1; border: 1px solid var(--default-border-color, #dee2e6); background: transparent; cursor: pointer;
   border-radius: 8px; padding: 6px 0; font-size: 13px; color: var(--text-primary-color, #1e1e1e);
 }
-.shape-tab.on { background: var(--color-primary, #6965db); border-color: var(--color-primary, #6965db); color: #fff; }
+.shape-tab.on { background: var(--color-primary, #ff9138); border-color: var(--color-primary, #ff9138); color: var(--wb-on-primary, #1e1e1e); }
 .shape-search {
   width: 100%; box-sizing: border-box; padding: 7px 10px; border-radius: 8px; font-size: 13px;
   border: 1px solid var(--default-border-color, #dee2e6); background: var(--input-bg-color, #fff);
@@ -120,7 +121,7 @@ body.dark .error-box { background: #1e1e22; border-color: #862e2e; }
 .shape-msg { font-size: 13px; color: #868e96; padding: 12px 2px; }
 .shape-msg.bad { color: #e03131; padding: 0 2px; }
 .shape-credit { font-size: 10.5px; color: #868e96; line-height: 1.35; }
-.linkish { border: none; background: none; color: var(--color-primary, #6965db); cursor: pointer; padding: 0; font: inherit; text-decoration: underline; }
+.linkish { border: none; background: none; color: var(--wb-accent-text, #b8440e); cursor: pointer; padding: 0; font: inherit; text-decoration: underline; }
 
 /* Sharing */
 .home h2 { font-size: 16px; font-weight: 650; margin: 32px 0 12px; }
@@ -128,11 +129,11 @@ body.dark .error-box { background: #1e1e22; border-color: #862e2e; }
 .invites { margin-bottom: 28px; }
 .invite {
   display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 8px;
-  background: #fff; border: 1px solid #d0bfff; border-radius: 10px; flex-wrap: wrap;
+  background: #fff; border: 1px solid #ffc9a3; border-radius: 10px; flex-wrap: wrap;
 }
 .invite span { flex: 1; min-width: 200px; font-size: 14px; }
-body.dark .invite { background: #1e1e22; border-color: #5f3dc4; }
-.invite-box { border-color: #d0bfff; }
+body.dark .invite { background: #1e1e22; border-color: #8a4a1c; }
+.invite-box { border-color: #ffc9a3; }
 .invite-box .row { display: flex; gap: 10px; justify-content: center; }
 .modal-back {
   position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.35);
@@ -168,7 +169,7 @@ body.dark .members { border-color: #2e2e35; }
   color: var(--text-primary-color, #1e1e1e);
 }
 .wb-tag { font-size: 12px; padding: 4px 8px; border-radius: 8px; background: #e7f5ff; color: #1864ab; white-space: nowrap; }
-.wb-share { background: var(--color-primary, #6965db); color: #fff; }
+.wb-share { background: var(--color-primary, #ff9138); color: var(--wb-on-primary, #1e1e1e); font-weight: 600; }
 
 /* AI agents */
 .agents { margin-top: 8px; max-width: 720px; }
@@ -184,7 +185,7 @@ body.dark .agent-url code { background: #1e1e22; border-color: #343a40; color: #
 body.dark .agent-list .invite { border-color: #343a40; }
 
 /* Session: facilitator, timer, voting, history, export */
-.wb-home.on { background: var(--color-primary, #6965db); color: #fff; }
+.wb-home.on { background: var(--color-primary, #ff9138); color: var(--wb-on-primary, #1e1e1e); }
 .timer-chip {
   display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border: none; cursor: pointer;
   border-radius: 8px; font-size: 13px; white-space: nowrap;
@@ -198,7 +199,7 @@ body.dark .agent-list .invite { border-color: #343a40; }
 .follow-bar {
   position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 6;
   display: flex; gap: 10px; align-items: center; padding: 6px 12px; border-radius: 999px; font-size: 13px;
-  background: #e5dbff; color: #3b1f8f; box-shadow: 0 2px 10px rgba(0,0,0,.12);
+  background: #ffe3cc; color: #7a2e05; box-shadow: 0 2px 10px rgba(0,0,0,.12);
 }
 .follow-bar.leading { background: #d3f9d8; color: #1b5e20; }
 .follow-bar.idle { background: var(--island-bg-color, #fff); color: var(--text-primary-color, #1e1e1e); }
@@ -237,7 +238,7 @@ body.dark .agent-list .invite { border-color: #343a40; }
   display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 999px;
   background: #1e1e1e; color: #fff; font-size: 13px; box-shadow: 0 2px 6px rgba(0,0,0,.3);
 }
-.vote-badge.mine { background: #6965db; }
+.vote-badge.mine { background: #cf4e11; }
 .vote-count { min-width: 20px; text-align: center; font-weight: 700; padding: 0 3px; }
 .vote-btn {
   width: 22px; height: 22px; border-radius: 50%; border: none; cursor: pointer; padding: 0;
@@ -250,8 +251,62 @@ body.dark .agent-list .invite { border-color: #343a40; }
   display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 12px 14px; cursor: pointer;
   border: 1px solid #dee2e6; border-radius: 10px; background: transparent; color: inherit; font: inherit;
 }
-.tpl:hover { border-color: #6965db; background: #f3f0ff; }
+.tpl:hover { border-color: #ff9138; background: #fff1e6; }
 body.dark .tpl { border-color: #3d3d44; }
-body.dark .tpl:hover { background: #2a2740; }
+body.dark .tpl:hover { background: #3a2618; }
 .tpl b { font-size: 14px; }
 .tpl span { font-size: 13px; color: #868e96; }
+
+/* The session panel and follow bar sit outside Excalidraw's root, so they
+   don't get its theme variables. Give them the same values here, light and
+   dark, so their buttons, inputs and tabs match the rest of the board. */
+.session-panel, .follow-bar {
+  --island-bg-color: #fff; --text-primary-color: #1e1e1e; --default-border-color: #dee2e6;
+  --input-bg-color: #fff; --button-hover-bg: #f1f3f5; --color-primary: #ff9138; --on-primary: #1e1e1e;
+  --wb-on-primary: #1e1e1e; --wb-accent-text: #b8440e;
+}
+body.dark .session-panel, body.dark .follow-bar {
+  --island-bg-color: #232329; --text-primary-color: #e3e3e3; --default-border-color: #3d3d44;
+  --input-bg-color: #121212; --button-hover-bg: #2e2e35; --color-primary: #ff9138; --on-primary: #121212;
+  --wb-on-primary: #121212; --wb-accent-text: #ff9138;
+}
+body.dark .session-panel { box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+.session-panel .btn, body.dark .session-panel .btn {
+  background: var(--island-bg-color); border-color: var(--default-border-color); color: var(--text-primary-color);
+}
+.session-panel .btn:hover:not(:disabled), body.dark .session-panel .btn:hover:not(:disabled) { background: var(--button-hover-bg); }
+.session-panel .btn.primary, body.dark .session-panel .btn.primary {
+  background: var(--color-primary); border-color: var(--color-primary); color: var(--on-primary);
+}
+.session-panel .btn.primary:hover:not(:disabled) { filter: brightness(.94); background: var(--color-primary); }
+.session-panel .icon-btn:hover { background: var(--button-hover-bg); color: var(--text-primary-color); }
+.session-panel .shape-tab.on { color: var(--on-primary); }
+
+/* Orange accent, matching the other orangecastle.net sites (Theoria's
+   --accent #ff9138 and --accent-deep #cf4e11). Fills use the bright orange
+   with dark text, as Theoria does; thin lines and small text on white use
+   the deeper shade so they stay readable. Sticky note colours are separate. */
+:root .excalidraw {
+  --color-primary: #ff9138; --color-primary-darker: #e8701e; --color-primary-darkest: #cf4e11;
+  --color-primary-hover: #f57f22; --color-primary-light: #ffe8d6; --color-primary-light-darker: #ffd3b0;
+  --color-surface-primary-container: #ffe3cc; --color-on-primary-container: #7a2e05;
+  --color-brand-hover: #f57f22; --color-brand-active: #e8701e; --color-selection: #e8701e;
+  --wb-on-primary: #1e1e1e; --wb-accent-text: #b8440e;
+}
+:root .excalidraw.theme--dark {
+  --color-primary: #ff9138; --color-primary-darker: #ffa257; --color-primary-darkest: #ffb478;
+  --color-primary-hover: #ffa257; --color-primary-light: #4a3122; --color-primary-light-darker: #5c3c27;
+  --color-surface-primary-container: #4a3122; --color-on-primary-container: #ffd9bd;
+  --color-brand-hover: #ffa257; --color-brand-active: #ffb478; --color-selection: #ff9138;
+  --wb-on-primary: #121212; --wb-accent-text: #ff9138;
+}
+/* Excalidraw writes white text on its own orange buttons; make it dark. */
+.excalidraw .Dialog__action-button--primary,
+.excalidraw .library-menu-browse-button,
+.excalidraw .ttd-dialog-panel-button.excalidraw-button { color: var(--wb-on-primary); }
+.excalidraw .library-actions-counter { color: var(--wb-on-primary); }
+body.dark .linkish { color: #ff9138; }
+.follow-bar:not(.idle) .linkish { color: inherit; }
+/* The notice banner stays yellow in both themes, so its buttons stay light. */
+.banner .btn, body.dark .banner .btn { background: #fff; border-color: #ffd43b; color: #5c3c00; }
+.banner .btn:hover, body.dark .banner .btn:hover { background: #fff9db; }
