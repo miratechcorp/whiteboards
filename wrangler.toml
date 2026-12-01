@@ -3,7 +3,7 @@ main = "worker/index.js"
 compatibility_date = "2025-09-01"
 # Lets the OAuth library fetch agents' published client metadata, but only from public addresses.
 compatibility_flags = ["global_fetch_strictly_public"]
-workers_dev = false
+workers_dev = true
 
 [[rules]]
 type = "Text"
@@ -13,7 +13,7 @@ fallthrough = true
 [[d1_databases]]
 binding = "DB"
 database_name = "whiteboard"
-database_id = "2fe9ed9a-a028-4a44-b338-668d1cac036c"
+database_id = "53fa7202-527f-4ddc-a5f8-ca9680f6f248"
 
 # One live room per board: relays edits and cursors over WebSockets, saves to D1.
 [[durable_objects.bindings]]
@@ -28,18 +28,16 @@ new_sqlite_classes = ["BoardRoom"]
 #   wrangler kv namespace create whiteboard-oauth
 [[kv_namespaces]]
 binding = "OAUTH_KV"
-id = "85af286bf78846b9aaec3894318c442c"
+id = "c9117d1806d24a2bba3fa36475f1be91"
 
 [vars]
 # The address people and agents use; the agent endpoint is PUBLIC_URL + "/mcp".
-PUBLIC_URL = "https://whiteboard.orangecastle.net"
+PUBLIC_URL = "https://whiteboard.cbrown-976.workers.dev"
 AUTH_MODE = "access"
-TEAM_DOMAIN = "little-shadow-d02c.cloudflareaccess.com"
-POLICY_AUD = "4c13402ab10dad6b1e091b55852a7ebf35cb9f2eac6f4e6b184223b18d03ac13"
+TEAM_DOMAIN = "mute-truth-048a.cloudflareaccess.com"
+POLICY_AUD = "230f051ab7fd7f4a2ea32ff8c64847b46632d0db14eb7dbdbb49e5e1fbe795e6"
 # ALLOWED_EMAILS (owner addresses, comma separated) is a secret: wrangler secret put ALLOWED_EMAILS
 # "true" lets anyone with a verified email sign in (the Access policy must allow everyone too).
-OPEN_SIGNUP = "true"
-
-[[routes]]
-pattern = "whiteboard.orangecastle.net"
-custom_domain = true
+OPEN_SIGNUP = "false"
+# Anyone with an address on this domain may sign in (the Access policy must allow the same domain).
+ALLOWED_EMAIL_DOMAIN = "miratechcorp.com"

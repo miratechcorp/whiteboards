@@ -1,31 +1,38 @@
 html, body, #root { height: 100%; margin: 0; }
+/* MIRATECH brand: primary blue #0045DA, black #0D0D0D, white as the neutral background.
+   Headlines use Mohave, body text Roboto (loaded from Google Fonts in index.html).
+   Small accents only: #050599 (deep blue), #FB4F14 (orange), #C9C9C9 (grey), #00BAA7 (teal). */
+:root { --muted: #5c6470; --brand: #0045DA; --brand-deep: #050599; --font-head: Mohave, "Arial Narrow", Arial, sans-serif; }
+body.dark { --muted: #9aa1ab; }
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  background: #f8f9fa;
-  color: #1e1e1e;
+  font-family: Roboto, Arial, Helvetica, sans-serif;
+  background: #fff;
+  color: #0D0D0D;
 }
-body.dark { background: #121212; color: #e3e3e3; }
-.boot { display: flex; align-items: center; justify-content: center; height: 100%; color: #868e96; }
+body.dark { background: #0D0D0D; color: #e3e3e3; }
+h1, h2, h3, .shapes-title { font-family: var(--font-head); }
+.boot { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--muted); }
 
 /* Board list */
 .home { max-width: 1100px; margin: 0 auto; padding: 28px 20px 60px; }
 .home-head { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
-.home-head h1 { font-size: 26px; margin: 0; flex: 1; font-weight: 650; }
-.who { font-size: 13px; color: #868e96; }
+.home-head h1 { font-size: 34px; margin: 0; flex: 1; font-weight: 700; color: var(--brand); letter-spacing: .01em; }
+body.dark .home-head h1 { color: #8db0ff; }
+.who { font-size: 13px; color: var(--muted); }
 .btn {
   border: 1px solid #ced4da; background: #fff; color: inherit; border-radius: 8px;
   padding: 8px 14px; font-size: 14px; cursor: pointer;
 }
 .btn:hover { background: #f1f3f5; }
-.btn.primary { background: #ff9138; border-color: #ff9138; color: #1e1e1e; font-weight: 600; }
-.btn.primary:hover { background: #f57f22; border-color: #f57f22; }
+.btn.primary { background: #0045DA; border-color: #0045DA; color: #fff; font-weight: 600; }
+.btn.primary:hover { background: #0039b5; border-color: #0039b5; }
 body.dark .btn { background: #232329; border-color: #3d3d44; }
 body.dark .btn:hover { background: #2e2e35; }
-body.dark .btn.primary { background: #ff9138; border-color: #ff9138; color: #121212; }
-body.dark .btn.primary:hover { background: #ffa257; border-color: #ffa257; }
+body.dark .btn.primary { background: #0045DA; border-color: #0045DA; color: #fff; }
+body.dark .btn.primary:hover { background: #2d68ee; border-color: #2d68ee; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px; }
 .card {
-  background: #fff; border: 1px solid #e9ecef; border-radius: 12px; overflow: hidden;
+  background: #fff; border: 1px solid #C9C9C9; border-radius: 12px; overflow: hidden;
   cursor: pointer; display: flex; flex-direction: column; transition: box-shadow .15s, transform .15s;
 }
 .card:hover { box-shadow: 0 6px 20px rgba(0,0,0,.08); transform: translateY(-1px); }
@@ -37,14 +44,14 @@ body.dark .thumb { background: #26262c; }
 .card-body { padding: 10px 12px; display: flex; align-items: center; gap: 6px; }
 .card-name { flex: 1; min-width: 0; }
 .card-name b { display: block; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card-name span { font-size: 12px; color: #868e96; }
+.card-name span { font-size: 12px; color: var(--muted); }
 .icon-btn {
-  border: none; background: transparent; color: #868e96; cursor: pointer; padding: 4px 6px;
+  border: none; background: transparent; color: var(--muted); cursor: pointer; padding: 4px 6px;
   border-radius: 6px; font-size: 13px;
 }
-.icon-btn:hover { background: #f1f3f5; color: #1e1e1e; }
+.icon-btn:hover { background: #f1f3f5; color: #0D0D0D; }
 body.dark .icon-btn:hover { background: #2e2e35; color: #e3e3e3; }
-.empty-state { text-align: center; padding: 70px 20px; color: #868e96; }
+.empty-state { text-align: center; padding: 70px 20px; color: var(--muted); }
 .empty-state p { margin: 0 0 16px; }
 .error-box {
   max-width: 460px; margin: 80px auto; padding: 24px; border-radius: 12px; background: #fff;
@@ -56,20 +63,20 @@ body.dark .error-box { background: #1e1e22; border-color: #862e2e; }
 /* Board page */
 .board { position: fixed; inset: 0; }
 .wb-top { display: flex; align-items: center; gap: 6px; }
-.wb-status { font-size: 12px; color: #868e96; padding: 0 6px; white-space: nowrap; }
+.wb-status { font-size: 12px; color: var(--muted); padding: 0 6px; white-space: nowrap; }
 .wb-status.bad { color: #e03131; font-weight: 600; }
 .wb-notes {
   display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 8px;
   background: var(--island-bg-color, #fff); box-shadow: var(--shadow-island, 0 0 0 1px #e9ecef);
 }
-.wb-notes span { font-size: 12px; color: #868e96; margin-right: 2px; }
+.wb-notes span { font-size: 12px; color: var(--muted); margin-right: 2px; }
 .note-dot {
   width: 20px; height: 20px; border-radius: 5px; border: 1px solid rgba(0,0,0,.18); cursor: pointer; padding: 0;
 }
 .note-dot:hover { transform: scale(1.12); }
 .wb-home {
   border: none; cursor: pointer; border-radius: 8px; padding: 0 10px; height: 36px; font-size: 13px;
-  background: var(--island-bg-color, #fff); color: var(--text-primary-color, #1e1e1e);
+  background: var(--island-bg-color, #fff); color: var(--text-primary-color, #0D0D0D);
   box-shadow: var(--shadow-island, 0 0 0 1px #e9ecef);
 }
 .wb-home:hover { filter: brightness(.96); }
@@ -86,20 +93,20 @@ body.dark .error-box { background: #1e1e22; border-color: #862e2e; }
 .shape-tabs { display: flex; gap: 4px; }
 .shape-tab {
   flex: 1; border: 1px solid var(--default-border-color, #dee2e6); background: transparent; cursor: pointer;
-  border-radius: 8px; padding: 6px 0; font-size: 13px; color: var(--text-primary-color, #1e1e1e);
+  border-radius: 8px; padding: 6px 0; font-size: 13px; color: var(--text-primary-color, #0D0D0D);
 }
-.shape-tab.on { background: var(--color-primary, #ff9138); border-color: var(--color-primary, #ff9138); color: var(--wb-on-primary, #1e1e1e); }
+.shape-tab.on { background: var(--color-primary, #0045DA); border-color: var(--color-primary, #0045DA); color: var(--wb-on-primary, #fff); }
 .shape-search {
   width: 100%; box-sizing: border-box; padding: 7px 10px; border-radius: 8px; font-size: 13px;
   border: 1px solid var(--default-border-color, #dee2e6); background: var(--input-bg-color, #fff);
-  color: var(--text-primary-color, #1e1e1e);
+  color: var(--text-primary-color, #0D0D0D);
 }
 .shape-body { overflow-y: auto; flex: 1; min-height: 0; }
-.shape-section h4 { margin: 10px 0 6px; font-size: 12px; font-weight: 600; color: #868e96; text-transform: uppercase; letter-spacing: .03em; }
+.shape-section h4 { margin: 10px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
 .shape-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .shape-tile {
   display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; cursor: grab;
-  border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text-primary-color, #1e1e1e);
+  border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text-primary-color, #0D0D0D);
 }
 .shape-tile:hover { border-color: var(--default-border-color, #dee2e6); background: var(--button-hover-bg, #f1f3f5); }
 .shape-tile img { width: 40px; height: 40px; object-fit: contain; pointer-events: none; }
@@ -110,42 +117,42 @@ body.dark .error-box { background: #1e1e22; border-color: #862e2e; }
 .sticky-list { display: flex; flex-direction: column; gap: 2px; padding-top: 6px; }
 .sticky-row {
   display: flex; align-items: center; gap: 12px; padding: 7px 6px; cursor: grab; text-align: left;
-  border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text-primary-color, #1e1e1e);
+  border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text-primary-color, #0D0D0D);
 }
 .sticky-row:hover { border-color: var(--default-border-color, #dee2e6); background: var(--button-hover-bg, #f1f3f5); }
 .sticky-swatch { flex: none; width: 34px; height: 34px; border-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,.18); }
 .sticky-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .sticky-text strong { font-size: 13px; font-weight: 600; }
-.sticky-text span { font-size: 11.5px; line-height: 1.3; color: #868e96; }
+.sticky-text span { font-size: 11.5px; line-height: 1.3; color: var(--muted); }
 .sticky-legend-btn { margin: 8px 0 6px; }
-.shape-msg { font-size: 13px; color: #868e96; padding: 12px 2px; }
+.shape-msg { font-size: 13px; color: var(--muted); padding: 12px 2px; }
 .shape-msg.bad { color: #e03131; padding: 0 2px; }
-.shape-credit { font-size: 10.5px; color: #868e96; line-height: 1.35; }
-.linkish { border: none; background: none; color: var(--wb-accent-text, #b8440e); cursor: pointer; padding: 0; font: inherit; text-decoration: underline; }
+.shape-credit { font-size: 10.5px; color: var(--muted); line-height: 1.35; }
+.linkish { border: none; background: none; color: var(--wb-accent-text, #0045DA); cursor: pointer; padding: 0; font: inherit; text-decoration: underline; }
 
 /* Sharing */
-.home h2 { font-size: 16px; font-weight: 650; margin: 32px 0 12px; }
+.home h2 { font-size: 22px; font-weight: 700; margin: 32px 0 12px; }
 .invites h2 { margin-top: 0; }
 .invites { margin-bottom: 28px; }
 .invite {
   display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 8px;
-  background: #fff; border: 1px solid #ffc9a3; border-radius: 10px; flex-wrap: wrap;
+  background: #fff; border: 1px solid #b8ccf5; border-radius: 10px; flex-wrap: wrap;
 }
 .invite span { flex: 1; min-width: 200px; font-size: 14px; }
-body.dark .invite { background: #1e1e22; border-color: #8a4a1c; }
-.invite-box { border-color: #ffc9a3; }
+body.dark .invite { background: #1e1e22; border-color: #1f3f94; }
+.invite-box { border-color: #b8ccf5; }
 .invite-box .row { display: flex; gap: 10px; justify-content: center; }
 .modal-back {
   position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.35);
   display: flex; align-items: flex-start; justify-content: center; padding: 80px 16px 16px;
 }
 .modal {
-  width: 100%; max-width: 540px; background: #fff; color: #1e1e1e; border-radius: 14px;
+  width: 100%; max-width: 540px; background: #fff; color: #0D0D0D; border-radius: 14px;
   padding: 18px 20px; box-shadow: 0 12px 40px rgba(0,0,0,.25); max-height: calc(100vh - 120px); overflow: auto;
 }
 body.dark .modal { background: #1e1e22; color: #e3e3e3; }
 .modal-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.modal-head h2 { flex: 1; margin: 0; font-size: 17px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal-head h2 { flex: 1; margin: 0; font-size: 22px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .invite-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .invite-row input { flex: 1; min-width: 200px; }
 .modal input, .modal select {
@@ -153,7 +160,7 @@ body.dark .modal { background: #1e1e22; color: #e3e3e3; }
   background: #fff; color: inherit;
 }
 body.dark .modal input, body.dark .modal select { background: #232329; border-color: #3d3d44; }
-.hint { font-size: 13px; color: #868e96; margin: 10px 0; }
+.hint { font-size: 13px; color: var(--muted); margin: 10px 0; }
 .hint.ok { color: #2b8a3e; }
 .hint.msg { color: #c92a2a; }
 .members { border-top: 1px solid #e9ecef; margin-top: 6px; padding-top: 6px; }
@@ -166,10 +173,10 @@ body.dark .members { border-color: #2e2e35; }
 .wb-people {
   font-size: 12px; padding: 4px 8px; border-radius: 8px; white-space: nowrap;
   background: var(--island-bg-color, #fff); box-shadow: var(--shadow-island, 0 0 0 1px #e9ecef);
-  color: var(--text-primary-color, #1e1e1e);
+  color: var(--text-primary-color, #0D0D0D);
 }
-.wb-tag { font-size: 12px; padding: 4px 8px; border-radius: 8px; background: #e7f5ff; color: #1864ab; white-space: nowrap; }
-.wb-share { background: var(--color-primary, #ff9138); color: var(--wb-on-primary, #1e1e1e); font-weight: 600; }
+.wb-tag { font-size: 12px; padding: 4px 8px; border-radius: 8px; background: #e5ecfc; color: #050599; white-space: nowrap; }
+.wb-share { background: var(--color-primary, #0045DA); color: var(--wb-on-primary, #fff); font-weight: 600; }
 
 /* AI agents */
 .agents { margin-top: 8px; max-width: 720px; }
@@ -185,34 +192,34 @@ body.dark .agent-url code { background: #1e1e22; border-color: #343a40; color: #
 body.dark .agent-list .invite { border-color: #343a40; }
 
 /* Session: facilitator, timer, voting, history, export */
-.wb-home.on { background: var(--color-primary, #ff9138); color: var(--wb-on-primary, #1e1e1e); }
+.wb-home.on { background: var(--color-primary, #0045DA); color: var(--wb-on-primary, #fff); }
 .timer-chip {
   display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border: none; cursor: pointer;
   border-radius: 8px; font-size: 13px; white-space: nowrap;
-  background: var(--island-bg-color, #fff); color: var(--text-primary-color, #1e1e1e);
+  background: var(--island-bg-color, #fff); color: var(--text-primary-color, #0D0D0D);
   box-shadow: var(--shadow-island, 0 0 0 1px #e9ecef);
 }
 .timer-chip b { font-variant-numeric: tabular-nums; font-size: 15px; }
-.timer-chip .timer-label { color: #868e96; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
-.timer-chip.paused b { color: #868e96; }
+.timer-chip .timer-label { color: var(--muted); max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.timer-chip.paused b { color: var(--muted); }
 .timer-chip.done { background: #ffe3e3; color: #c92a2a; }
 .follow-bar {
   position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 6;
   display: flex; gap: 10px; align-items: center; padding: 6px 12px; border-radius: 999px; font-size: 13px;
-  background: #ffe3cc; color: #7a2e05; box-shadow: 0 2px 10px rgba(0,0,0,.12);
+  background: #e5ecfc; color: #050599; box-shadow: 0 2px 10px rgba(0,0,0,.12);
 }
 .follow-bar.leading { background: #d3f9d8; color: #1b5e20; }
-.follow-bar.idle { background: var(--island-bg-color, #fff); color: var(--text-primary-color, #1e1e1e); }
+.follow-bar.idle { background: var(--island-bg-color, #fff); color: var(--text-primary-color, #0D0D0D); }
 .session-panel {
   position: fixed; top: 64px; right: 12px; z-index: 8; width: 330px; max-width: calc(100vw - 24px);
   max-height: calc(100vh - 140px); display: flex; flex-direction: column; border-radius: 12px;
-  background: var(--island-bg-color, #fff); color: var(--text-primary-color, #1e1e1e);
+  background: var(--island-bg-color, #fff); color: var(--text-primary-color, #0D0D0D);
   box-shadow: 0 8px 30px rgba(0,0,0,.18);
 }
 .session-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 6px 12px; }
 .session-head .shape-tabs { flex: 1; }
 .session-body { overflow-y: auto; padding: 0 14px 14px; font-size: 14px; }
-.session-section h4 { margin: 14px 0 6px; font-size: 12px; font-weight: 600; color: #868e96; text-transform: uppercase; letter-spacing: .03em; }
+.session-section h4 { margin: 14px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
 .session-body .hint { margin: 6px 0; }
 .session-body .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
 .session-body .btn { padding: 6px 10px; font-size: 13px; }
@@ -223,7 +230,7 @@ body.dark .agent-list .invite { border-color: #343a40; }
 }
 .session-input.small { width: 70px; }
 .timer-big { font-size: 30px; font-weight: 650; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; }
-.timer-big span { font-size: 13px; font-weight: 400; color: #868e96; }
+.timer-big span { font-size: 13px; font-weight: 400; color: var(--muted); }
 .timer-big.done { color: #e03131; }
 .top-votes { margin: 8px 0 0; padding-left: 20px; font-size: 13px; }
 .top-votes li { margin: 3px 0; }
@@ -231,14 +238,14 @@ body.dark .agent-list .invite { border-color: #343a40; }
 .snap { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--default-border-color, #e9ecef); }
 .snap-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .snap-text b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.snap-text span { font-size: 12px; color: #868e96; }
+.snap-text span { font-size: 12px; color: var(--muted); }
 .vote-layer { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
 .vote-badge {
   position: absolute; transform: translate(-60%, -50%); pointer-events: auto;
   display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 999px;
-  background: #1e1e1e; color: #fff; font-size: 13px; box-shadow: 0 2px 6px rgba(0,0,0,.3);
+  background: #0D0D0D; color: #fff; font-size: 13px; box-shadow: 0 2px 6px rgba(0,0,0,.3);
 }
-.vote-badge.mine { background: #cf4e11; }
+.vote-badge.mine { background: #0045DA; }
 .vote-count { min-width: 20px; text-align: center; font-weight: 700; padding: 0 3px; }
 .vote-btn {
   width: 22px; height: 22px; border-radius: 50%; border: none; cursor: pointer; padding: 0;
@@ -251,24 +258,24 @@ body.dark .agent-list .invite { border-color: #343a40; }
   display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 12px 14px; cursor: pointer;
   border: 1px solid #dee2e6; border-radius: 10px; background: transparent; color: inherit; font: inherit;
 }
-.tpl:hover { border-color: #ff9138; background: #fff1e6; }
+.tpl:hover { border-color: #0045DA; background: #eef3fd; }
 body.dark .tpl { border-color: #3d3d44; }
-body.dark .tpl:hover { background: #3a2618; }
+body.dark .tpl:hover { background: #0f1d3d; }
 .tpl b { font-size: 14px; }
-.tpl span { font-size: 13px; color: #868e96; }
+.tpl span { font-size: 13px; color: var(--muted); }
 
 /* The session panel and follow bar sit outside Excalidraw's root, so they
    don't get its theme variables. Give them the same values here, light and
    dark, so their buttons, inputs and tabs match the rest of the board. */
 .session-panel, .follow-bar {
-  --island-bg-color: #fff; --text-primary-color: #1e1e1e; --default-border-color: #dee2e6;
-  --input-bg-color: #fff; --button-hover-bg: #f1f3f5; --color-primary: #ff9138; --on-primary: #1e1e1e;
-  --wb-on-primary: #1e1e1e; --wb-accent-text: #b8440e;
+  --island-bg-color: #fff; --text-primary-color: #0D0D0D; --default-border-color: #dee2e6;
+  --input-bg-color: #fff; --button-hover-bg: #f1f3f5; --color-primary: #0045DA; --on-primary: #fff;
+  --wb-on-primary: #fff; --wb-accent-text: #0045DA;
 }
 body.dark .session-panel, body.dark .follow-bar {
   --island-bg-color: #232329; --text-primary-color: #e3e3e3; --default-border-color: #3d3d44;
-  --input-bg-color: #121212; --button-hover-bg: #2e2e35; --color-primary: #ff9138; --on-primary: #121212;
-  --wb-on-primary: #121212; --wb-accent-text: #ff9138;
+  --input-bg-color: #0D0D0D; --button-hover-bg: #2e2e35; --color-primary: #0045DA; --on-primary: #fff;
+  --wb-on-primary: #fff; --wb-accent-text: #8db0ff;
 }
 body.dark .session-panel { box-shadow: 0 8px 30px rgba(0,0,0,.5); }
 .session-panel .btn, body.dark .session-panel .btn {
@@ -278,34 +285,34 @@ body.dark .session-panel { box-shadow: 0 8px 30px rgba(0,0,0,.5); }
 .session-panel .btn.primary, body.dark .session-panel .btn.primary {
   background: var(--color-primary); border-color: var(--color-primary); color: var(--on-primary);
 }
-.session-panel .btn.primary:hover:not(:disabled) { filter: brightness(.94); background: var(--color-primary); }
+.session-panel .btn.primary:hover:not(:disabled) { filter: brightness(.9); background: var(--color-primary); }
 .session-panel .icon-btn:hover { background: var(--button-hover-bg); color: var(--text-primary-color); }
 .session-panel .shape-tab.on { color: var(--on-primary); }
 
-/* Orange accent, matching the other orangecastle.net sites (Theoria's
-   --accent #ff9138 and --accent-deep #cf4e11). Fills use the bright orange
-   with dark text, as Theoria does; thin lines and small text on white use
-   the deeper shade so they stay readable. Sticky note colours are separate. */
+/* MIRATECH blue for the editor's own controls. Fills are #0045DA with white text; the dark theme uses
+   lighter tints of the same blue for lines and small text so they stay readable on black.
+   Sticky note colours are separate. */
 :root .excalidraw {
-  --color-primary: #ff9138; --color-primary-darker: #e8701e; --color-primary-darkest: #cf4e11;
-  --color-primary-hover: #f57f22; --color-primary-light: #ffe8d6; --color-primary-light-darker: #ffd3b0;
-  --color-surface-primary-container: #ffe3cc; --color-on-primary-container: #7a2e05;
-  --color-brand-hover: #f57f22; --color-brand-active: #e8701e; --color-selection: #e8701e;
-  --wb-on-primary: #1e1e1e; --wb-accent-text: #b8440e;
+  --color-primary: #0045DA; --color-primary-darker: #0039b5; --color-primary-darkest: #050599;
+  --color-primary-hover: #0039b5; --color-primary-light: #e5ecfc; --color-primary-light-darker: #ccdaf9;
+  --color-surface-primary-container: #e5ecfc; --color-on-primary-container: #050599;
+  --color-brand-hover: #0039b5; --color-brand-active: #002f96; --color-selection: #0045DA;
+  --wb-on-primary: #fff; --wb-accent-text: #0045DA;
+  --ui-font: Roboto, Arial, Helvetica, sans-serif;
 }
 :root .excalidraw.theme--dark {
-  --color-primary: #ff9138; --color-primary-darker: #ffa257; --color-primary-darkest: #ffb478;
-  --color-primary-hover: #ffa257; --color-primary-light: #4a3122; --color-primary-light-darker: #5c3c27;
-  --color-surface-primary-container: #4a3122; --color-on-primary-container: #ffd9bd;
-  --color-brand-hover: #ffa257; --color-brand-active: #ffb478; --color-selection: #ff9138;
-  --wb-on-primary: #121212; --wb-accent-text: #ff9138;
+  --color-primary: #0045DA; --color-primary-darker: #2d68ee; --color-primary-darkest: #5c8dff;
+  --color-primary-hover: #2d68ee; --color-primary-light: #14244f; --color-primary-light-darker: #1b3270;
+  --color-surface-primary-container: #14244f; --color-on-primary-container: #cfdcff;
+  --color-brand-hover: #2d68ee; --color-brand-active: #5c8dff; --color-selection: #5c8dff;
+  --wb-on-primary: #fff; --wb-accent-text: #8db0ff;
 }
-/* Excalidraw writes white text on its own orange buttons; make it dark. */
+/* Excalidraw's primary buttons: keep their text white on the blue. */
 .excalidraw .Dialog__action-button--primary,
 .excalidraw .library-menu-browse-button,
 .excalidraw .ttd-dialog-panel-button.excalidraw-button { color: var(--wb-on-primary); }
 .excalidraw .library-actions-counter { color: var(--wb-on-primary); }
-body.dark .linkish { color: #ff9138; }
+body.dark .linkish { color: #8db0ff; }
 .follow-bar:not(.idle) .linkish { color: inherit; }
 /* The notice banner stays yellow in both themes, so its buttons stay light. */
 .banner .btn, body.dark .banner .btn { background: #fff; border-color: #ffd43b; color: #5c3c00; }

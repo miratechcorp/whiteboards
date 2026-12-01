@@ -119,8 +119,18 @@ async function verifyAccess(request, env) {
   const email = String(payload.email || "").toLowerCase();
   if (!email || email.indexOf("@") < 1) return null;
   if (isOpenSignup(env)) return email;
+  if (domainAllowed(env, email)) return email;
   if (ownerEmails(env).indexOf(email) === -1) return null;
   return email;
+}
+
+// ALLOWED_EMAIL_DOMAIN (e.g. "miratechcorp.com", comma separated for several) lets anyone with an
+// address on that exact domain in. ALLOWED_EMAILS still names owners, who have no storage limits.
+function domainAllowed(env, email) {
+  const at = String(email || "").lastIndexOf("@");
+  if (at < 1) return false;
+  const list = String(env.ALLOWED_EMAIL_DOMAIN || "").toLowerCase().split(",").map(function (s) { return s.trim().replace(/^@/, ""); }).filter(Boolean);
+  return list.indexOf(String(email).slice(at + 1).toLowerCase()) !== -1;
 }
 
 function ownerEmails(env) {
@@ -134,7 +144,7 @@ function isOpenSignup(env) {
 // Whether this person may still use the app (checked again for agents, since
 // a token outlives the sign-in that created it).
 function isAllowed(env, email) {
-  return isOpenSignup(env) || ownerEmails(env).indexOf(String(email || "").toLowerCase()) !== -1;
+  return isOpenSignup(env) || domainAllowed(env, email) || ownerEmails(env).indexOf(String(email || "").toLowerCase()) !== -1;
 }
 
 function isExempt(env, owner) {
@@ -584,7 +594,7 @@ function page(title, body, headers, status) {
     "h1{font-size:21px;margin:0 0 12px}ul{padding-left:20px}li{margin:4px 0}.muted{color:#666;font-size:14px}" +
     ".warn{background:#fff4e6;border-radius:8px;padding:10px 12px;font-size:14px}" +
     ".row{display:flex;gap:10px;margin-top:20px}button{font:inherit;padding:9px 18px;border-radius:8px;border:1px solid #ccc;background:#fff;cursor:pointer}" +
-    "button.primary{background:#6965db;border-color:#6965db;color:#fff}" +
+    "button.primary{background:#0045DA;border-color:#0045DA;color:#fff}" +
     "@media (prefers-color-scheme:dark){body{background:#121212;color:#eee}.card{background:#1e1e1e}.muted{color:#aaa}.warn{background:#3b2a12}button{background:#2a2a2a;color:#eee;border-color:#444}}" +
     '</style></head><body><div class="card">' + body + "</div></body></html>";
   return new Response(html, { status: status || 200, headers: h });
