@@ -11,10 +11,14 @@ fallthrough = true
 [[d1_databases]]
 binding = "DB"
 database_name = "whiteboard"
-database_id = "REPLACE_WITH_D1_ID"
+database_id = "2fe9ed9a-a028-4a44-b338-668d1cac036c"
 
 [vars]
 AUTH_MODE = "access"
 TEAM_DOMAIN = "little-shadow-d02c.cloudflareaccess.com"
-POLICY_AUD = "REPLACE_WITH_ACCESS_AUD"
+POLICY_AUD = "4c13402ab10dad6b1e091b55852a7ebf35cb9f2eac6f4e6b184223b18d03ac13"
 # ALLOWED_EMAILS (owner addresses, comma separated) is a secret: wrangler secret put ALLOWED_EMAILS
+
+[[routes]]
+pattern = "whiteboard.orangecastle.net"
+custom_domain = true
