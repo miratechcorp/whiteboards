@@ -9,6 +9,7 @@
 import React from "react";
 import { CaptureUpdateAction, convertToExcalidrawElements } from "@excalidraw/excalidraw";
 import { COLORS, GENERIC, genericSvg } from "./shapes-data.js";
+import { STICKY_TYPES } from "./stickies.js";
 
 const h = React.createElement;
 const useState = React.useState;
@@ -91,13 +92,16 @@ async function itemDataUrl(item) {
 }
 
 // Find an empty spot near (cx, cy) so new shapes don't land on top of each other.
-function findSpot(ex, cx, cy) {
+// w and h are the footprint to keep clear; the default fits an icon and its label.
+function findSpot(ex, cx, cy, w, h) {
+  const hw = (w || 120) / 2, hh = (h || 104) / 2;
+  const stepX = (w || 120) + 20, stepY = (h || 104) + 26;
   const boxes = ex.getSceneElements().map(function (el) {
     const x2 = el.x + el.width, y2 = el.y + el.height;
     return [Math.min(el.x, x2), Math.min(el.y, y2), Math.max(el.x, x2), Math.max(el.y, y2)];
   });
   function free(x, y) {
-    const l = x - 60, t = y - 40, r = x + 60, b = y + 64;
+    const l = x - hw, t = y - hh, r = x + hw, b = y + hh;
     return !boxes.some(function (bx) { return bx[0] < r && bx[2] > l && bx[1] < b && bx[3] > t; });
   }
   const spots = [];
@@ -109,7 +113,7 @@ function findSpot(ex, cx, cy) {
     return dp !== dq ? dp - dq : q[0] - p[0];
   });
   for (let i = 0; i < spots.length; i++) {
-    const x = cx + spots[i][0] * 140, y = cy + spots[i][1] * 130;
+    const x = cx + spots[i][0] * stepX, y = cy + spots[i][1] * stepY;
     if (free(x, y)) return { x: x, y: y };
   }
   return { x: cx, y: cy };
@@ -122,6 +126,8 @@ function randomId() {
 // Put an icon with an editable label under it on the board, grouped together.
 // point is in scene coordinates; when missing, the middle of the view is used.
 export async function insertShape(ex, item, point) {
+  if (item.sticky) return insertSticky(ex, item.sticky, point);
+  if (item.legend) return insertLegend(ex, point);
   const dataURL = await itemDataUrl(item);
   const fileId = "wbshape-" + item.set + "-" + item.id;
   ex.addFiles([{ id: fileId, dataURL: dataURL, mimeType: "image/svg+xml", created: Date.now() }]);
@@ -135,13 +141,14 @@ export async function insertShape(ex, item, point) {
     cx = spot.x; cy = spot.y;
   }
   const size = 64;
+  await fontReady("16px Nunito");
   const els = convertToExcalidrawElements([
     { type: "image", fileId: fileId, x: cx - size / 2, y: cy - size / 2, width: size, height: size },
     { type: "text", x: cx, y: cy + size / 2 + 6, text: item.title, fontSize: 16, fontFamily: 6, textAlign: "center", strokeColor: "#1e1e1e" },
   ]);
   const gid = randomId();
   const out = els.map(function (el) {
-    const copy = Object.assign({}, el, { groupIds: [gid] });
+    const copy = fitText(Object.assign({}, el, { groupIds: [gid] }));
     if (copy.type === "image") copy.status = "saved";
     if (copy.type === "text") copy.x = cx - copy.width / 2;
     return copy;
@@ -156,6 +163,111 @@ export async function insertShape(ex, item, point) {
     captureUpdate: CaptureUpdateAction.IMMEDIATELY,
   });
 }
+
+
+// ---------- event storming stickies ----------
+
+function viewCentre(ex) {
+  const a = ex.getAppState();
+  const z = a.zoom.value;
+  return { x: -a.scrollX + a.width / 2 / z, y: -a.scrollY + a.height / 2 / z };
+}
+
+function addAndSelect(ex, out, gid) {
+  const sel = {};
+  out.forEach(function (el) { if (!el.containerId) sel[el.id] = true; });
+  const groups = {};
+  if (gid) groups[gid] = true;
+  ex.updateScene({
+    elements: ex.getSceneElementsIncludingDeleted().concat(out),
+    appState: { selectedElementIds: sel, selectedGroupIds: groups },
+    captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+  });
+}
+
+// One sticky: a filled card with its type's name written on it, ready to edit
+// (double-click it, or press Enter while it's selected).
+export function insertSticky(ex, type, point) {
+  let c = point;
+  if (!c) {
+    const v = viewCentre(ex);
+    c = findSpot(ex, v.x, v.y, type.width, type.height);
+  }
+  const els = convertToExcalidrawElements([{
+    type: "rectangle", x: c.x - type.width / 2, y: c.y - type.height / 2, width: type.width, height: type.height,
+    backgroundColor: type.fill, fillStyle: "solid", strokeColor: "transparent", strokeWidth: 1,
+    roughness: 0, roundness: { type: 3 },
+    label: { text: type.name, fontSize: 20, fontFamily: 5, strokeColor: "#1e1e1e" },
+  }]);
+  const out = els.map(function (el) {
+    const copy = Object.assign({}, el, { angle: type.angle || 0 });
+    if (!copy.containerId) copy.customData = Object.assign({}, copy.customData, { sticky: type.id });
+    return copy;
+  });
+  addAndSelect(ex, out, null);
+}
+
+// Text widths are worked out when the elements are made, so wait for the font
+// first (or a line comes out clipped), then measure each line ourselves and
+// keep the larger width, with a little room to spare.
+async function fontReady(spec) {
+  try { if (document.fonts) await document.fonts.load(spec); } catch (e) { /* measure with what we have */ }
+}
+let measureCtx = null;
+function measureText(text, fontSize) {
+  if (!measureCtx) measureCtx = document.createElement("canvas").getContext("2d");
+  measureCtx.font = fontSize + "px Nunito, Segoe UI Emoji, sans-serif";
+  return Math.ceil(measureCtx.measureText(text).width * 1.08) + 4;
+}
+function fitText(el) {
+  if (el.type !== "text" || el.containerId) return el;
+  const w = measureText(el.text, el.fontSize);
+  return w > el.width ? Object.assign({}, el, { width: w }) : el;
+}
+
+// A legend: each type's colour, name and what it's for, grouped so it moves as one.
+export async function insertLegend(ex, point) {
+  await fontReady("20px Nunito");
+  await fontReady("16px Nunito");
+  const rowH = 44, sw = 30;
+  const lineW = STICKY_TYPES.reduce(function (m, t) { return Math.max(m, measureText(t.name + ": " + t.meaning, 16)); },
+    measureText("Event storming legend", 20));
+  const width = Math.max(560, 16 + sw + 12 + lineW + 20);
+  const height = 56 + STICKY_TYPES.length * rowH;
+  let c = point;
+  if (!c) {
+    const v = viewCentre(ex);
+    c = findSpot(ex, v.x, v.y, width, height);
+  }
+  const x0 = c.x - width / 2, y0 = c.y - height / 2;
+  const skel = [
+    { type: "rectangle", x: x0, y: y0, width: width, height: height, backgroundColor: "#ffffff", fillStyle: "solid",
+      strokeColor: "#ced4da", strokeWidth: 1, roughness: 0, roundness: { type: 3 } },
+    { type: "text", x: x0 + 16, y: y0 + 14, text: "Event storming legend", fontSize: 20, fontFamily: 6, strokeColor: "#1e1e1e" },
+  ];
+  STICKY_TYPES.forEach(function (t, i) {
+    const y = y0 + 52 + i * rowH;
+    skel.push({ type: "rectangle", x: x0 + 16, y: y, width: sw, height: sw, angle: t.angle || 0,
+      backgroundColor: t.fill, fillStyle: "solid", strokeColor: "transparent", strokeWidth: 1, roughness: 0, roundness: { type: 3 } });
+    skel.push({ type: "text", x: x0 + 16 + sw + 12, y: y + 5, text: t.name + ": " + t.meaning, fontSize: 16, fontFamily: 6, strokeColor: "#1e1e1e" });
+  });
+  const gid = randomId();
+  const els = convertToExcalidrawElements(skel);
+  let k = 0;
+  const out = els.map(function (el) {
+    const copy = fitText(Object.assign({}, el, { groupIds: [gid] }));
+    // Keep each swatch's tilt (hotspots and opportunities sit askew).
+    if (copy.type === "rectangle" && k > 0) copy.angle = STICKY_TYPES[k - 1].angle || 0;
+    if (copy.type === "rectangle") k++;
+    return copy;
+  });
+  addAndSelect(ex, out, gid);
+}
+
+export const STICKY_ITEMS = STICKY_TYPES.map(function (t) {
+  return { set: "sticky", id: t.id, title: t.name, sticky: t };
+});
+const LEGEND_ITEM = { set: "sticky", id: "legend", title: "Event storming legend", legend: true };
 
 // ---------- panel ----------
 
@@ -186,6 +298,46 @@ function Tile(props) {
   );
 }
 
+function StickyRow(props) {
+  const item = props.item;
+  const t = item.sticky;
+  const key = "sticky:" + item.id;
+  dragItems[key] = item;
+  return h("button", {
+    className: "sticky-row",
+    title: t.name + ": " + t.meaning + " For example: " + t.example + ". Click or drag onto the board.",
+    draggable: true,
+    onDragStart: function (ev) {
+      ev.dataTransfer.setData(DRAG_TYPE, key);
+      ev.dataTransfer.effectAllowed = "copy";
+    },
+    onClick: function () { props.onPick(item); },
+  },
+    h("span", { className: "sticky-swatch", style: { background: t.fill, transform: "rotate(" + (t.angle || 0) + "rad)" } }),
+    h("span", { className: "sticky-text" },
+      h("strong", null, t.name),
+      h("span", null, t.meaning)
+    )
+  );
+}
+
+function StickiesBody(props) {
+  const q = props.query.trim().toLowerCase();
+  const items = q
+    ? STICKY_ITEMS.filter(function (it) {
+        const t = it.sticky;
+        const hay = (t.name + " " + t.meaning + " " + t.aliases.join(" ")).toLowerCase();
+        return q.split(/\s+/).every(function (w) { return hay.indexOf(w) !== -1; });
+      })
+    : STICKY_ITEMS;
+  if (!items.length) return h("div", { className: "shape-msg" }, "No sticky notes match “", props.query, "”.");
+  return h("div", { className: "sticky-list" },
+    items.map(function (it) { return h(StickyRow, { key: it.id, item: it, onPick: props.onPick }); }),
+    h("button", { className: "btn sticky-legend-btn", onClick: function () { props.onPick(LEGEND_ITEM); } }, "Put a legend on the board"),
+    h("div", { className: "shape-credit" }, "Colours follow the usual EventStorming conventions. Double-click a sticky, or select it and press Enter, to write on it.")
+  );
+}
+
 function groupByCategory(items) {
   const order = [];
   const map = {};
@@ -198,7 +350,7 @@ function groupByCategory(items) {
 }
 
 export function ShapesPanel(props) {
-  const [tab, setTab] = useState(localStorage.getItem("wb.shapesTab") || "generic");
+  const [tab, setTab] = useState(localStorage.getItem("wb.shapesTab") || "stickies");
   const [query, setQuery] = useState("");
   const [packs, setPacks] = useState({});
   const [failed, setFailed] = useState({});
@@ -207,7 +359,7 @@ export function ShapesPanel(props) {
 
   useEffect(function () {
     localStorage.setItem("wb.shapesTab", tab);
-    if (tab === "generic" || packs[tab]) return;
+    if (tab === "generic" || tab === "stickies" || packs[tab]) return;
     let live = true;
     setFailed(function (f) { const n = Object.assign({}, f); delete n[tab]; return n; });
     loadPack(tab).then(function (items) {
@@ -227,7 +379,7 @@ export function ShapesPanel(props) {
     try {
       await props.onPick(item);
     } catch (e) {
-      setNote("Couldn’t load that icon. Check your connection and try again.");
+      setNote(item.sticky || item.legend ? "Couldn’t add that to the board." : "Couldn’t load that icon. Check your connection and try again.");
     } finally {
       setBusy(false);
     }
@@ -236,7 +388,9 @@ export function ShapesPanel(props) {
   const all = tab === "generic" ? GENERIC_ITEMS : packs[tab];
   const q = query.trim().toLowerCase();
   let body;
-  if (!all) {
+  if (tab === "stickies") {
+    body = h(StickiesBody, { query: query, onPick: pick });
+  } else if (!all) {
     body = failed[tab]
       ? h("div", { className: "shape-msg" }, "Couldn’t load the ", PACKS[tab].label, " icons. ",
           h("button", { className: "linkish", onClick: function () { setFailed({}); setPacks(Object.assign({}, packs)); } }, "Try again"))
@@ -274,7 +428,7 @@ export function ShapesPanel(props) {
 
   return h("div", { className: "shapes-panel" },
     h("div", { className: "shape-tabs", role: "tablist" },
-      [["generic", "General"], ["aws", "AWS"], ["azure", "Azure"]].map(function (t) {
+      [["stickies", "Stickies"], ["generic", "General"], ["aws", "AWS"], ["azure", "Azure"]].map(function (t) {
         return h("button", {
           key: t[0], role: "tab", "aria-selected": tab === t[0],
           className: "shape-tab" + (tab === t[0] ? " on" : ""),
@@ -288,6 +442,6 @@ export function ShapesPanel(props) {
     }),
     note ? h("div", { className: "shape-msg bad" }, note) : null,
     h("div", { className: "shape-body" }, body),
-    tab !== "generic" ? h("div", { className: "shape-credit" }, PACKS[tab].credit) : null
+    PACKS[tab] ? h("div", { className: "shape-credit" }, PACKS[tab].credit) : null
   );
 }

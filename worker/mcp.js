@@ -12,6 +12,7 @@
 // No template literals on purpose (see index.js).
 import { generateNKeysBetween } from "fractional-indexing";
 import { GENERIC, genericSvg } from "../public/shapes-data.js";
+import { STICKY_TYPES, stickyType, stickyTypeOf } from "../public/stickies.js";
 
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const MAX_ADD = 300;
@@ -35,22 +36,8 @@ const STROKE = {
   blue: "#1971c2", orange: "#f08c00", purple: "#9c36b5", pink: "#c2255c", white: "#ffffff",
   transparent: "transparent", none: "transparent",
 };
-// role: [fill colour name, width, height]
-const ROLES = {
-  "event": ["orange", 200, 200],
-  "domain event": ["orange", 200, 200],
-  "command": ["blue", 200, 200],
-  "actor": ["yellow", 120, 120],
-  "user": ["yellow", 120, 120],
-  "aggregate": ["yellow", 320, 200],
-  "policy": ["purple", 200, 200],
-  "read model": ["green", 200, 200],
-  "readmodel": ["green", 200, 200],
-  "external system": ["pink", 200, 200],
-  "external": ["pink", 200, 200],
-  "hotspot": ["red", 200, 200],
-  "hot spot": ["red", 200, 200],
-};
+// Event storming roles come from public/stickies.js, shared with the Shapes panel.
+const ROLE_IDS = STICKY_TYPES.map(function (t) { return t.id.replace(/_/g, " "); }).join(", ");
 
 function colorName(map, value) {
   if (!value) return null;
@@ -431,6 +418,8 @@ function summarize(scene) {
       if (isNote(el)) {
         s.kind = "note";
         s.color = colorName(FILL, el.backgroundColor);
+        const st = stickyTypeOf(el);
+        if (st) s.role = st.id.replace(/_/g, " ");
       } else {
         if (el.backgroundColor && el.backgroundColor !== "transparent") s.color = colorName(FILL, el.backgroundColor);
         if (el.strokeColor !== "#1e1e1e") s.stroke = colorName(STROKE, el.strokeColor);
@@ -519,7 +508,7 @@ const TOOLS = [
       "Add notes, shapes, icons, text, arrows and lines to a board. People on the board see them appear live.\n" +
       "Positions are the top-left corner in board units; a note is 200x200 by default. Leave x and y out to place things in a row to the right of the existing drawing.\n" +
       "Give an element a ref (any name) to point arrows at it in the same call; arrows can also connect to existing ids from get_board. Arrows attach to what they connect and follow it when it moves.\n" +
-      "Event storming: use type \"note\" with role: event (orange), command (blue), actor (small yellow), aggregate (wide yellow), policy (purple), read model (green), external system (pink), hotspot (red). A flow usually runs left to right in time: e.g. actor at y=0, command and event below it, with ~40 units between notes.\n" +
+      "Event storming: use type \"note\" with a role for the standard sticky (same as the board's Stickies panel): event (orange), command (blue), actor (small yellow), aggregate (big pale yellow), policy (lilac), read model (green), external system (wide pink, for third-party dependencies), hotspot (neon pink, askew; questions and risks), opportunity (bright green, askew). A flow usually runs left to right in time: e.g. actor at y=0, command and event below it, with ~40 units between notes.\n" +
       "Colours: fills yellow, orange, blue, purple, green, pink, red, gray, white or hex; strokes and text black, gray, red, green, blue, orange, purple or hex.\n" +
       "Icons: icon \"generic:database\", \"aws:lambda\", \"azure:sql-database\" (find_icons searches them); text sets the label under it.",
     inputSchema: {
@@ -539,7 +528,7 @@ const TOOLS = [
               width: { type: "number" },
               height: { type: "number" },
               text: { type: "string", description: "Text inside a note or shape, the text of a text element, the label under an icon, or a label on an arrow." },
-              role: { type: "string", description: "Notes only, for event storming: event, command, actor, aggregate, policy, read model, external system, hotspot. Sets colour and size." },
+              role: { type: "string", description: "Notes only, for event storming: event, command, actor, aggregate, policy, read model, external system, hotspot, opportunity. Sets the standard colour, size and tilt." },
               color: { type: "string", description: "Fill for notes and shapes; colour of text, arrows and lines." },
               stroke: { type: "string", description: "Outline colour of a shape." },
               font_size: { type: "number", description: "Text size (default 20; 16 for labels)." },
@@ -789,22 +778,27 @@ async function toolAddElements(c, args) {
     const text = cleanText(s.text);
 
     if (t === "note") {
-      let fill = "yellow", w = 200, h = 200;
+      let fill = FILL.yellow, w = 200, h = 200, angle = 0, role = null;
       if (s.role) {
-        const role = ROLES[String(s.role).trim().toLowerCase().replace(/[_-]+/g, " ")];
-        if (!role) throw new ToolError("Element " + (i + 1) + ": unknown role " + JSON.stringify(s.role) + ". Use event, command, actor, aggregate, policy, read model, external system or hotspot.");
-        fill = role[0]; w = role[1]; h = role[2];
+        role = stickyType(s.role);
+        if (!role) throw new ToolError("Element " + (i + 1) + ": unknown role " + JSON.stringify(s.role) + ". Use one of: " + ROLE_IDS + ".");
+        fill = role.fill; w = role.width; h = role.height; angle = role.angle || 0;
       }
       w = size(s.width, "width", w, 20);
       h = size(s.height, "height", h, 20);
       const p = place(s, w, h);
       const el = base("rectangle", p[0], p[1], w, h);
       Object.assign(el, {
-        backgroundColor: pickColor(FILL, s.color, FILL[fill]), fillStyle: "solid", strokeColor: "transparent",
-        strokeWidth: 1, roughness: 0, roundness: { type: 3 },
+        backgroundColor: pickColor(FILL, s.color, fill), fillStyle: "solid", strokeColor: "transparent",
+        strokeWidth: 1, roughness: 0, roundness: { type: 3 }, angle: angle,
       });
+      if (role) el.customData = { sticky: role.id };
       add(el);
-      if (text) add(boundText(el, text, size(s.font_size, "font_size", 20, 8), "#1e1e1e"));
+      if (text) {
+        const bt = boundText(el, text, size(s.font_size, "font_size", 20, 8), "#1e1e1e");
+        bt.angle = angle;
+        add(bt);
+      }
       remember(s, i, el, "note");
     } else if (t === "rectangle" || t === "ellipse" || t === "diamond") {
       const w = size(s.width, "width", t === "rectangle" ? 200 : 180, 4);

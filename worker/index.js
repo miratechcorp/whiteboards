@@ -6,6 +6,7 @@ import APP_JS from "./app.txt";
 import STYLES_CSS from "./styles.txt";
 import SHAPES_JS from "./shapes.txt";
 import SHAPES_DATA_JS from "./shapes-data.txt";
+import STICKIES_JS from "./stickies.txt";
 import { DurableObject } from "cloudflare:workers";
 import { OAuthProvider, AuthorizationError, CimdFetchError } from "@cloudflare/workers-oauth-provider";
 import { handleMcp } from "./mcp.js";
@@ -955,6 +956,7 @@ const appHandler = {
     if (url.pathname === "/app.js") return text(APP_JS, "text/javascript; charset=utf-8");
     if (url.pathname === "/shapes.js") return text(SHAPES_JS, "text/javascript; charset=utf-8");
     if (url.pathname === "/shapes-data.js") return text(SHAPES_DATA_JS, "text/javascript; charset=utf-8");
+    if (url.pathname === "/stickies.js") return text(STICKIES_JS, "text/javascript; charset=utf-8");
     if (url.pathname === "/styles.css") return text(STYLES_CSS, "text/css; charset=utf-8");
     return text(INDEX_HTML, "text/html; charset=utf-8");
   },

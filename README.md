@@ -22,6 +22,24 @@ The **Shapes** button (top right) opens a panel with three tabs. Click a tile to
 
 Both official sets come unmodified from the `@squinch/pack-aws@0.24.0` and `@squinch/pack-azure@0.24.0` npm packages and are loaded through jsDelivr when the tab opens. A placed icon is copied into the board's files, so saved boards don't depend on the CDN. Icons are never recoloured or edited, as both licences require.
 
+## Event storming stickies
+
+The Shapes panel's **Stickies** tab has one-click sticky notes for event storming, each with its name and what it's for, in the usual colours (DDD Crew glossary):
+
+| Sticky | Colour |
+|---|---|
+| Domain event | orange |
+| Command | blue |
+| Actor | small yellow |
+| Aggregate | large pale yellow |
+| Policy | lilac |
+| Read model | green |
+| External system (third-party dependency) | wide pink |
+| Hotspot | neon pink, tilted |
+| Opportunity | bright green, tilted the other way |
+
+Opportunity and read model are both green in the conventions, so opportunity is brighter and tilted to tell them apart. **Put a legend on the board** drops a key explaining every type for newcomers. The types live in `public/stickies.js`, shared with the agent tools so both use the same colours.
+
 ## Open sign-up and free-plan limits
 
 Anyone can sign in with an email code. The Access policy "Anyone with an email address"
@@ -82,7 +100,7 @@ Tools:
 - `list_boards`: boards you can open, with your role on each.
 - `create_board`: a new board you own.
 - `get_board`: a board's elements (ids, kind, text, position, size, colour, arrow ends).
-- `add_elements`: stickies, shapes (rectangle, ellipse, diamond), architecture icons, text, lines and arrows that connect elements. Stickies take an event storming role (event, command, actor, aggregate, policy, read_model, external_system, hotspot) for the standard colours, and elements without a position are laid out left to right.
+- `add_elements`: stickies, shapes (rectangle, ellipse, diamond), architecture icons, text, lines and arrows that connect elements. Stickies take an event storming role (event, command, actor, aggregate, policy, read_model, external_system, hotspot, opportunity) for the standard colours, and elements without a position are laid out left to right.
 - `update_elements`: move, resize, recolour or re-text elements.
 - `delete_elements`: remove elements (arrows that joined them are left loose).
 - `find_icons`: search the architecture icons (generic, AWS, Azure) by name.
