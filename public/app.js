@@ -5,11 +5,13 @@ import { createRoot } from "react-dom/client";
 import {
   Excalidraw,
   MainMenu,
+  Sidebar,
   convertToExcalidrawElements,
   getSceneVersion,
   exportToBlob,
   CaptureUpdateAction,
 } from "@excalidraw/excalidraw";
+import { ShapesPanel, insertShape, draggedItem, DRAG_TYPE } from "./shapes.js";
 
 const h = React.createElement;
 const useState = React.useState;
@@ -215,6 +217,11 @@ function BoardPage(props) {
   const [error, setError] = useState(null);
   const [status, setStatusState] = useState("saved");
   const [banner, setBanner] = useState(null);
+  const [shapesDocked, setShapesDocked] = useState(localStorage.getItem("wb.shapesDocked") === "1");
+  function setDockedShapes(v) {
+    setShapesDocked(v);
+    localStorage.setItem("wb.shapesDocked", v ? "1" : "0");
+  }
   const exRef = useRef(null);
   const statusRef = useRef("saved");
   const st = useRef({
@@ -463,6 +470,43 @@ function BoardPage(props) {
     });
   }
 
+  function toggleShapes() {
+    const ex = exRef.current;
+    if (ex) ex.toggleSidebar({ name: "shapes" });
+  }
+
+  function pickShape(item) {
+    const ex = exRef.current;
+    if (!ex) return Promise.resolve();
+    return insertShape(ex, item, null);
+  }
+
+  function isShapeDrag(ev) {
+    return Array.prototype.indexOf.call(ev.dataTransfer.types || [], DRAG_TYPE) !== -1;
+  }
+
+  function onDragOver(ev) {
+    if (!isShapeDrag(ev)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    ev.dataTransfer.dropEffect = "copy";
+  }
+
+  function onDrop(ev) {
+    if (!isShapeDrag(ev)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const ex = exRef.current;
+    const item = draggedItem(ev.dataTransfer);
+    if (!ex || !item) return;
+    const a = ex.getAppState();
+    const z = a.zoom.value;
+    const point = { x: (ev.clientX - a.offsetLeft) / z - a.scrollX, y: (ev.clientY - a.offsetTop) / z - a.scrollY };
+    insertShape(ex, item, point).catch(function () {
+      setBanner({ text: "Couldn’t load that icon. Check your connection and try again." });
+    });
+  }
+
   if (error) {
     return h(ErrorBox, {
       error: error,
@@ -494,11 +538,12 @@ function BoardPage(props) {
           });
         })
       ),
+      h("button", { className: "wb-home", onClick: toggleShapes, title: "Architecture shapes" }, "Shapes"),
       isMobile ? null : h("button", { className: "wb-home", onClick: goHome, title: "All boards" }, "Boards")
     );
   }
 
-  return h("div", { className: "board" },
+  return h("div", { className: "board", onDragOverCapture: onDragOver, onDropCapture: onDrop },
     h(Excalidraw, {
       initialData: {
         elements: board.elements,
@@ -525,6 +570,10 @@ function BoardPage(props) {
         h(MainMenu.Separator, null),
         h(MainMenu.DefaultItems.ToggleTheme, null),
         h(MainMenu.DefaultItems.ChangeCanvasBackground, null)
+      ),
+      h(Sidebar, { name: "shapes", docked: shapesDocked, onDock: setDockedShapes },
+        h(Sidebar.Header, null, h("span", { className: "shapes-title" }, "Shapes")),
+        h(ShapesPanel, { onPick: pickShape })
       )
     ),
     banner ? h("div", { className: "banner" },

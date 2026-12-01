@@ -4,6 +4,7 @@
 import INDEX_HTML from "./index.txt";
 import APP_JS from "./app.txt";
 import STYLES_CSS from "./styles.txt";
+import SHAPES_JS from "./shapes.txt";
 
 const MAX_SCENE_BYTES = 1900000;
 const MAX_FILE_BYTES = 1900000;
@@ -249,6 +250,7 @@ export default {
     }
     if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405);
     if (url.pathname === "/app.js") return text(APP_JS, "text/javascript; charset=utf-8");
+    if (url.pathname === "/shapes.js") return text(SHAPES_JS, "text/javascript; charset=utf-8");
     if (url.pathname === "/styles.css") return text(STYLES_CSS, "text/css; charset=utf-8");
     return text(INDEX_HTML, "text/html; charset=utf-8");
   },

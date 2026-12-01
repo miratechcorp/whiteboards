@@ -12,6 +12,16 @@ shapes, arrows, pen, text, images, undo/redo, and boards saved server-side.
 - **Front end:** `public/` — plain ES modules, React 19 + Excalidraw 0.18.1 (MIT) loaded from esm.sh via an
   import map; no build step. The Worker serves these files as text modules.
 
+## Architecture shapes
+
+The **Shapes** button (top right) opens a panel with three tabs. Click a tile to drop it in an empty spot near the middle of the view, or drag it to where you want it. Each shape is an icon grouped with a text label you can double-click to edit.
+
+- **General**: 33 platform-agnostic shapes drawn in `public/shapes.js` (compute, data, messaging, networking, security, clients, operations).
+- **AWS**: all 316 icons from AWS Architecture Icons (release 04302026), CC BY-ND 2.0.
+- **Azure**: all 636 icons from Azure Architecture Icons (V24), used as Microsoft permits for architecture diagrams.
+
+Both official sets come unmodified from the `@squinch/pack-aws@0.24.0` and `@squinch/pack-azure@0.24.0` npm packages and are loaded through jsDelivr when the tab opens. A placed icon is copied into the board's files, so saved boards don't depend on the CDN. Icons are never recoloured or edited, as both licences require.
+
 ## API
 
 `GET /api/me` · `GET|POST /api/boards` · `GET|PUT|PATCH|DELETE /api/boards/:id` · `PUT /api/boards/:id/files/:fileId`.

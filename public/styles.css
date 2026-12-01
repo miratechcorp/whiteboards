@@ -78,3 +78,35 @@ body.dark .error-box { background: #1e1e22; border-color: #862e2e; }
   padding: 10px 14px; font-size: 14px; display: flex; gap: 10px; align-items: center;
   box-shadow: 0 4px 16px rgba(0,0,0,.12);
 }
+
+/* Shapes panel */
+.shapes-title { font-weight: 600; font-size: 15px; }
+.shapes-panel { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 10px; min-height: 0; flex: 1; overflow: hidden; }
+.shape-tabs { display: flex; gap: 4px; }
+.shape-tab {
+  flex: 1; border: 1px solid var(--default-border-color, #dee2e6); background: transparent; cursor: pointer;
+  border-radius: 8px; padding: 6px 0; font-size: 13px; color: var(--text-primary-color, #1e1e1e);
+}
+.shape-tab.on { background: var(--color-primary, #6965db); border-color: var(--color-primary, #6965db); color: #fff; }
+.shape-search {
+  width: 100%; box-sizing: border-box; padding: 7px 10px; border-radius: 8px; font-size: 13px;
+  border: 1px solid var(--default-border-color, #dee2e6); background: var(--input-bg-color, #fff);
+  color: var(--text-primary-color, #1e1e1e);
+}
+.shape-body { overflow-y: auto; flex: 1; min-height: 0; }
+.shape-section h4 { margin: 10px 0 6px; font-size: 12px; font-weight: 600; color: #868e96; text-transform: uppercase; letter-spacing: .03em; }
+.shape-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.shape-tile {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; cursor: grab;
+  border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text-primary-color, #1e1e1e);
+}
+.shape-tile:hover { border-color: var(--default-border-color, #dee2e6); background: var(--button-hover-bg, #f1f3f5); }
+.shape-tile img { width: 40px; height: 40px; object-fit: contain; pointer-events: none; }
+.shape-tile span {
+  font-size: 11px; line-height: 1.2; text-align: center; max-height: 2.4em; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.shape-msg { font-size: 13px; color: #868e96; padding: 12px 2px; }
+.shape-msg.bad { color: #e03131; padding: 0 2px; }
+.shape-credit { font-size: 10.5px; color: #868e96; line-height: 1.35; }
+.linkish { border: none; background: none; color: var(--color-primary, #6965db); cursor: pointer; padding: 0; font: inherit; text-decoration: underline; }
