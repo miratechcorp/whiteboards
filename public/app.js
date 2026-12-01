@@ -14,6 +14,7 @@ import {
   restoreElements,
 } from "@excalidraw/excalidraw";
 import { ShapesPanel, insertShape, draggedItem, DRAG_TYPE } from "./shapes.js";
+import { SessionPanel, TimerChip, FollowBar, VoteLayer, NewBoardDialog, viewOf, scrollFor } from "./session.js";
 
 const h = React.createElement;
 const useState = React.useState;
@@ -160,6 +161,7 @@ function Home() {
   const [quota, setQuota] = useState(null);
   const [agents, setAgents] = useState([]);
   const [copied, setCopied] = useState(false);
+  const [picking, setPicking] = useState(false);
   const mcpUrl = location.origin + "/mcp";
 
   function loadAgents() {
@@ -196,9 +198,10 @@ function Home() {
     }).catch(function () {});
   }
 
-  async function createBoard() {
+  async function createBoard(choice) {
+    const t = choice && choice.id !== "blank" ? choice : null;
     try {
-      const d = await api("POST", "/api/boards", { name: "Untitled board" });
+      const d = await api("POST", "/api/boards", t ? { name: t.name, template: t.id } : { name: "Untitled board" });
       navigate("/b/" + d.board.id);
     } catch (e) {
       if (e.message === "board_limit") alert("You can have up to " + e.body.limit + " boards. Delete one to make room for a new one.");
@@ -253,8 +256,9 @@ function Home() {
       quota ? h("span", { className: "who", title: "Storage used by your boards and images" },
         mb(quota.used) + " of " + mb(quota.limit) + " used") : null,
       h("button", { className: "btn", onClick: toggleTheme, title: "Light or dark" }, "◐"),
-      h("button", { className: "btn primary", onClick: createBoard }, "+ New board")
+      h("button", { className: "btn primary", onClick: function () { setPicking(true); } }, "+ New board")
     ),
+    picking ? h(NewBoardDialog, { api: api, onClose: function () { setPicking(false); }, onCreate: createBoard }) : null,
     invites.length ? h("div", { className: "invites" },
       h("h2", null, "Invitations"),
       invites.map(function (inv) {
@@ -269,7 +273,7 @@ function Home() {
       : boards.length === 0
         ? h("div", { className: "empty-state" },
             h("p", null, "No boards yet."),
-            h("button", { className: "btn primary", onClick: createBoard }, "Create your first board"))
+            h("button", { className: "btn primary", onClick: function () { setPicking(true); } }, "Create your first board"))
         : h("div", { className: "grid" }, boards.map(function (b) {
             return h(BoardCard, {
               key: b.id, board: b,
@@ -482,6 +486,10 @@ function BoardPage(props) {
   const [role, setRoleState] = useState("read");
   const [people, setPeople] = useState([]);
   const [sharing, setSharing] = useState(false);
+  const [sess, setSess] = useState({ leader: null, view: null, timer: null, votes: null, offset: 0 });
+  const [panel, setPanel] = useState(null);
+  const [follow, setFollow] = useState({ following: false, leading: false });
+  const [restoredAt, setRestoredAt] = useState(0);
   const [shapesDocked, setShapesDocked] = useState(localStorage.getItem("wb.shapesDocked") === "1");
   function setDockedShapes(v) {
     setShapesDocked(v);
@@ -495,6 +503,7 @@ function BoardPage(props) {
     pointerTimer: null, nextPointer: null, collab: new Map(), collabFrame: null, role: "read",
     savedFiles: new Set(), uploading: new Set(), failedFiles: new Set(), fetching: new Set(),
     thumbDirty: false, backupTimer: null, viewTimer: null, theme: getTheme(), lastError: null,
+    myId: null, leading: false, following: false, leaderView: null, applied: null, sentView: null, viewSendTimer: null,
   });
 
   function setStatus(s) {
@@ -506,6 +515,69 @@ function BoardPage(props) {
   function setRole(r) {
     st.current.role = r;
     setRoleState(r);
+  }
+
+  // ----- session: facilitator, timer, votes -----
+
+  function patchSess(p) {
+    setSess(function (cur) { return Object.assign({}, cur, p); });
+  }
+
+  function setFollowing(on) {
+    const s = st.current;
+    s.following = on;
+    setFollow({ following: on, leading: s.leading });
+    if (on && s.leaderView) showView(s.leaderView);
+  }
+
+  function showView(view) {
+    const ex = exRef.current;
+    if (!ex || !view) return;
+    const next = scrollFor(ex.getAppState(), view);
+    st.current.applied = next;
+    ex.updateScene({ appState: next, captureUpdate: CaptureUpdateAction.NEVER });
+  }
+
+  function onLead(leader, view) {
+    const s = st.current;
+    s.leading = !!(leader && leader.id === s.myId);
+    s.leaderView = leader && !s.leading ? view : null;
+    s.following = !!(leader && !s.leading);
+    s.sentView = null;
+    setFollow({ following: s.following, leading: s.leading });
+    patchSess({ leader: leader, view: view });
+    if (s.following && view) showView(view);
+  }
+
+  function wsSend(msg) {
+    const s = st.current;
+    if (!s.ws || s.ws.readyState !== 1 || !s.gotInit) return false;
+    s.ws.send(JSON.stringify(msg));
+    return true;
+  }
+
+  function lead(on) {
+    const ex = exRef.current;
+    if (!ex) return;
+    wsSend({ type: "lead", on: on, view: on ? viewOf(ex.getAppState()) : null });
+  }
+
+  function sendView(appState) {
+    const s = st.current;
+    const v = viewOf(appState);
+    const last = s.sentView;
+    if (last && Math.abs(last.x - v.x) < 1 && Math.abs(last.y - v.y) < 1 && Math.abs(last.w - v.w) < 1 && Math.abs(last.h - v.h) < 1) return;
+    s.nextView = v;
+    if (s.viewSendTimer) return;
+    s.viewSendTimer = setTimeout(function () {
+      s.viewSendTimer = null;
+      if (!s.leading || !s.nextView) return;
+      if (wsSend({ type: "view", view: s.nextView })) s.sentView = s.nextView;
+    }, 120);
+  }
+
+  function vote(elId, delta) {
+    wsSend({ type: "vote", id: elId, delta: delta });
   }
 
   const backupKey = "wb.backup." + id;
@@ -573,6 +645,10 @@ function BoardPage(props) {
       s.gotInit = false;
       s.collab = new Map();
       renderCollab(true);
+      s.leading = false;
+      s.following = false;
+      setFollow({ following: false, leading: false });
+      patchSess({ leader: null, view: null });
       if (s.closed) return;
       if (ev.code === 4003) { endSession("removed"); return; }
       if (ev.code === 4004) { endSession("deleted"); return; }
@@ -637,6 +713,10 @@ function BoardPage(props) {
       (m.peers || []).forEach(function (p) { s.collab.set(p.id, collaborator(p)); });
       renderCollab(true);
       s.gotInit = true;
+      s.myId = m.you ? m.you.id : null;
+      const se = m.session || {};
+      patchSess({ timer: se.timer || null, votes: se.votes || null, offset: se.now ? se.now - Date.now() : 0 });
+      onLead(se.leader || null, se.view || null);
       if (statusRef.current !== "signed_out") setStatus("saved");
       sendChanges();
       ensureFiles(ex.getSceneElements());
@@ -683,7 +763,23 @@ function BoardPage(props) {
       s.lastError = null;
       return;
     }
+    if (m.type === "lead") { onLead(m.leader || null, m.view || null); return; }
+    if (m.type === "view") {
+      if (s.following) { s.leaderView = m.view; showView(m.view); }
+      return;
+    }
+    if (m.type === "timer") { patchSess({ timer: m.timer || null, offset: m.now ? m.now - Date.now() : 0 }); return; }
+    if (m.type === "votes") {
+      patchSess({ votes: { voting: m.voting || null, counts: m.counts || {}, mine: m.mine || {}, left: m.left || 0 } });
+      return;
+    }
+    if (m.type === "restored") {
+      setRestoredAt(Date.now());
+      setBanner({ text: "The board was restored to “" + m.label + "”. The version from just before is kept in History." });
+      return;
+    }
     if (m.type === "role") {
+      if (m.role === "read" && s.leading) { s.leading = false; setFollow({ following: s.following, leading: false }); }
       setRole(m.role);
       setBanner({ text: m.role === "write" ? "You can now edit this board." : "The owner changed your access to view only." });
       return;
@@ -692,6 +788,7 @@ function BoardPage(props) {
     if (m.type === "deleted") { endSession("deleted"); return; }
     if (m.type === "error") {
       if (m.error === "read_only") { setRole("read"); return; }
+      if (m.error === "editors_only") { setBanner({ text: "Only people who can edit this board can run the timer, voting or lead." }); return; }
       if (s.lastError === m.error) return;
       s.lastError = m.error;
       setStatus(m.error);
@@ -855,6 +952,16 @@ function BoardPage(props) {
       localStorage.setItem("wb.theme", appState.theme);
       applyTheme(appState.theme);
     }
+    if (s.following && s.applied) {
+      const ap = s.applied;
+      if (Math.abs(appState.scrollX - ap.scrollX) > 0.5 || Math.abs(appState.scrollY - ap.scrollY) > 0.5 || Math.abs(appState.zoom.value - ap.zoom.value) > 0.001) {
+        // They moved the board themselves: stop following until they ask again.
+        s.following = false;
+        s.applied = null;
+        setFollow({ following: false, leading: s.leading });
+      }
+    }
+    if (s.leading) sendView(appState);
     clearTimeout(s.viewTimer);
     s.viewTimer = setTimeout(function () {
       writeJsonStore(viewKey, { scrollX: appState.scrollX, scrollY: appState.scrollY, zoom: appState.zoom.value });
@@ -1003,6 +1110,7 @@ function BoardPage(props) {
   const filesMap = {};
   board.files.forEach(function (f) { filesMap[f.id] = f; });
   const initialAppState = Object.assign({}, board.appState, { theme: getTheme() });
+  delete initialAppState.session;
   if (view) {
     initialAppState.scrollX = view.scrollX;
     initialAppState.scrollY = view.scrollY;
@@ -1017,6 +1125,7 @@ function BoardPage(props) {
       h("span", { className: "wb-status" + (bad ? " bad" : "") }, STATUS_TEXT[status] || ""),
       people.length ? h("span", { className: "wb-people", title: "Also here: " + people.join(", ") },
         (people.length + 1) + " here") : null,
+      h(TimerChip, { timer: sess.timer, offset: sess.offset, onClick: function () { setPanel("session"); } }),
       canEdit ? h("div", { className: "wb-notes", title: "Add a sticky note" },
         isMobile ? null : h("span", null, "Note"),
         (isMobile ? NOTE_COLORS.slice(0, 1) : NOTE_COLORS).map(function (c) {
@@ -1027,6 +1136,7 @@ function BoardPage(props) {
         })
       ) : h("span", { className: "wb-tag" }, "View only"),
       canEdit ? h("button", { className: "wb-home", onClick: toggleShapes, title: "Architecture shapes" }, "Shapes") : null,
+      h("button", { className: "wb-home" + (panel ? " on" : ""), onClick: function () { setPanel(panel ? null : "session"); }, title: "Facilitate, timer, dot voting, history and export" }, "Session"),
       isOwner ? h("button", { className: "wb-home wb-share", onClick: function () { setSharing(true); }, title: "Invite people" }, "Share") : null,
       isMobile ? null : h("button", { className: "wb-home", onClick: goHome, title: "All boards" }, "Boards")
     );
@@ -1056,6 +1166,9 @@ function BoardPage(props) {
         h(MainMenu.Item, { onSelect: goHome }, "All boards"),
         isOwner ? h(MainMenu.Item, { onSelect: function () { setSharing(true); } }, "Share board") : null,
         isOwner ? h(MainMenu.Item, { onSelect: renameBoard }, "Rename board") : null,
+        h(MainMenu.Item, { onSelect: function () { setPanel("session"); } }, "Session: facilitate, timer, voting"),
+        canEdit ? h(MainMenu.Item, { onSelect: function () { setPanel("history"); } }, "History and snapshots") : null,
+        h(MainMenu.Item, { onSelect: function () { setPanel("export"); } }, "Export PNG, PDF or event list"),
         h(MainMenu.Separator, null),
         canEdit ? h(MainMenu.DefaultItems.LoadScene, null) : null,
         h(MainMenu.DefaultItems.Export, null),
@@ -1072,6 +1185,27 @@ function BoardPage(props) {
         h(ShapesPanel, { onPick: pickShape })
       )
     ),
+    h(VoteLayer, { ex: exRef.current, votes: sess.votes, onVote: vote }),
+    h(FollowBar, {
+      leader: sess.leader, following: follow.following, leading: follow.leading,
+      onFollow: function () { setFollowing(true); }, onUnfollow: function () { setFollowing(false); },
+      onStopLeading: function () { lead(false); },
+    }),
+    panel ? h(SessionPanel, {
+      tab: panel, ex: exRef.current, board: board, boardId: id, sess: sess, canEdit: canEdit, api: api,
+      live: ["saved", "saving", "quota", "storage_full", "too_large"].indexOf(status) !== -1,
+      leading: follow.leading, following: follow.following, restoredAt: restoredAt,
+      send: wsSend, flush: sendChanges,
+      onLead: function () { lead(true); }, onStopLeading: function () { lead(false); },
+      onFollow: function () { setFollowing(true); }, onUnfollow: function () { setFollowing(false); },
+      onRestored: function () {
+        setRestoredAt(Date.now());
+        const s = st.current;
+        // Without a live connection the change can't arrive by itself.
+        if (!s.ws || s.ws.readyState !== 1) location.reload();
+      },
+      onClose: function () { setPanel(null); },
+    }) : null,
     sharing ? h(ShareDialog, { id: id, name: board.name, onClose: function () { setSharing(false); } }) : null,
     banner ? h("div", { className: "banner" },
       h("span", null, banner.text),

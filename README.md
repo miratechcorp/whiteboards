@@ -40,6 +40,17 @@ The Shapes panel's **Stickies** tab has one-click sticky notes for event stormin
 
 Opportunity and read model are both green in the conventions, so opportunity is brighter and tilted to tell them apart. **Put a legend on the board** drops a key explaining every type for newcomers. The types live in `public/stickies.js`, shared with the agent tools so both use the same colours.
 
+## Running an event storming session
+
+**Templates.** New board offers Blank, Big Picture, Process Modeling and Software Design. Each lays out a title, a short how-to, the sticky grammar as a key, timeline lanes and labelled frames for bounded contexts. Templates live in `worker/templates.js`.
+
+**Session panel** (the Session button, or the main menu):
+- **Follow the facilitator:** "Bring everyone here" makes everyone's view follow yours as you pan and zoom. Anyone who pans or zooms stops following, and a bar lets them rejoin. Viewers can follow too. Only editors can lead.
+- **Timer:** one shared countdown for the whole board, with a phase label (2, 5, 10, 15 minutes or custom, up to 4 hours). Everyone sees it in the top bar. Editors start, pause, extend and stop it.
+- **Dot voting:** an editor opens voting with a number of dots each (default 5). Everyone, viewers included, puts dots on event and hotspot stickies with the + and − badges. The top five show in the panel. Votes stay on the board after voting ends until cleared.
+- **History:** the board saves a snapshot every 10 minutes while people edit, and before most of it is removed at once. Editors can save one by hand. Only the owner can restore, and a restore first saves the current board so it can be undone. Each board keeps the newest 3 to 20 snapshots within about 3 MB.
+- **Export:** the whole board as PNG or PDF, and the event storming stickies as Markdown or JSON, grouped by bounded context (frame) in timeline order with their dot votes.
+
 ## Open sign-up and free-plan limits
 
 Anyone can sign in with an email code. The Access policy "Anyone with an email address"
@@ -98,12 +109,13 @@ Connect it:
 
 Tools:
 - `list_boards`: boards you can open, with your role on each.
-- `create_board`: a new board you own.
+- `create_board`: a new board you own, blank or from a template (`big_picture`, `process_modeling`, `software_design`).
 - `get_board`: a board's elements (ids, kind, text, position, size, colour, arrow ends).
 - `add_elements`: stickies, shapes (rectangle, ellipse, diamond), architecture icons, text, lines and arrows that connect elements. Stickies take an event storming role (event, command, actor, aggregate, policy, read_model, external_system, hotspot, opportunity) for the standard colours, and elements without a position are laid out left to right.
 - `update_elements`: move, resize, recolour or re-text elements.
 - `delete_elements`: remove elements (arrows that joined them are left loose).
 - `find_icons`: search the architecture icons (generic, AWS, Azure) by name.
+- `export_board`: the board's event storming stickies as Markdown or JSON, grouped by bounded context in timeline order, with dot votes.
 
 Required Access setting: the MCP and OAuth endpoints must be reachable without the Access sign-in, because an agent can't type an email code. In Zero Trust, Access, Applications, add a self-hosted application named "Whiteboard agents" for `whiteboard.orangecastle.net` with the paths `/mcp`, `/oauth` and `/.well-known`, and a policy with the action Bypass and the selector Everyone. The more specific paths win over the main app, so the rest of the site stays behind sign-in. `/authorize` stays behind Access, which is how the agent's user is identified, and `/mcp` accepts only the tokens issued there.
 
@@ -114,6 +126,7 @@ Free-plan note: OAuth grants and tokens live in the `whiteboard-oauth` KV namesp
 `GET /api/me` · `GET /api/invites` · `POST /api/invites/:id/accept|decline` · `GET|POST /api/boards` ·
 `GET|PATCH|DELETE /api/boards/:id` · `GET /api/boards/:id/ws` (WebSocket) · `PUT /api/boards/:id/thumbnail` ·
 `GET|POST /api/boards/:id/members` · `PATCH|DELETE /api/boards/:id/members/:email` · `GET|PUT /api/boards/:id/files/:fileId`.
+`GET /api/templates` · `GET|POST /api/boards/:id/snapshots` · `POST /api/boards/:id/snapshots/:snapId/restore` (owner only).
 `GET /api/agents` · `DELETE /api/agents/:id` (connected agents). Board contents are saved through the WebSocket or the MCP tools.
 
 ## Develop

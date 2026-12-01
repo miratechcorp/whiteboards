@@ -13,6 +13,8 @@
 import { generateNKeysBetween } from "fractional-indexing";
 import { GENERIC, genericSvg } from "../public/shapes-data.js";
 import { STICKY_TYPES, stickyType, stickyTypeOf } from "../public/stickies.js";
+import { stormingModel, toMarkdown, toJson } from "../public/storming.js";
+import { TEMPLATES } from "./templates.js";
 
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const MAX_ADD = 300;
@@ -480,10 +482,14 @@ const TOOLS = [
   {
     name: "create_board",
     title: "Create a board",
-    description: "Create a new, empty whiteboard owned by you and return its id and link.",
+    description: "Create a new whiteboard owned by you and return its id and link. It starts empty, or laid out for an event storming session when you pick a template: " +
+      TEMPLATES.map(function (t) { return t.id + " (" + t.description + ")"; }).join("; ") + ".",
     inputSchema: {
       type: "object",
-      properties: { name: { type: "string", description: "The board's name." } },
+      properties: {
+        name: { type: "string", description: "The board's name." },
+        template: { type: "string", enum: ["blank"].concat(TEMPLATES.map(function (t) { return t.id; })), description: "Optional starting layout; blank (the default) is an empty board." },
+      },
       required: ["name"],
       additionalProperties: false,
     },
@@ -608,11 +614,27 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
+  {
+    name: "export_board",
+    title: "Export the event storming",
+    description: "List a board's event storming stickies (domain events, commands, actors, aggregates, policies, read models, external systems, hotspots, opportunities) grouped by bounded context (the frame they sit in) and in timeline order, left to right, with dot votes. Markdown suits docs and tickets; json suits further processing.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        board_id: { type: "string", description: "The board's id from list_boards (its exact name also works)." },
+        format: { type: "string", enum: ["markdown", "json"], description: "markdown (default) or json." },
+      },
+      required: ["board_id"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
 ];
 
 const INSTRUCTIONS =
   "This is a shared whiteboard. You act as the person who connected you and can do only what they can. " +
   "Call list_boards, then get_board before drawing so new things go beside what's there. " +
+  "For event storming, create_board can start from a template, and export_board turns the stickies into a list for docs or tickets. " +
   "Everyone looking at the board sees your changes live, so tell the person what you're about to change before big edits or deletes.";
 
 // ---------- tool implementations ----------
@@ -643,10 +665,14 @@ async function resolveBoard(c, ref, needWrite) {
   return acc;
 }
 
-async function loadScene(c, id) {
+async function loadRoom(c, id) {
   const r = await c.roomStub(c.env, id).fetch("https://room/scene?board=" + encodeURIComponent(id));
   if (!r.ok) throw new ToolError("Couldn't open that board just now.");
-  const body = await r.json();
+  return r.json();
+}
+
+async function loadScene(c, id) {
+  const body = await loadRoom(c, id);
   const map = new Map();
   (body.elements || []).forEach(function (el) { if (el && el.id) map.set(el.id, el); });
   return map;
@@ -696,13 +722,28 @@ async function toolListBoards(c) {
 }
 
 async function toolCreateBoard(c, args) {
-  const b = await c.createBoard(c.env, c.email, args.name);
+  const tpl = args.template === undefined || args.template === null ? "" : String(args.template);
+  const b = await c.createBoard(c.env, c.email, args.name, tpl);
   if (b.error) {
+    if (b.error === "bad_template") throw new ToolError("No template " + JSON.stringify(tpl) + ". Use one of: blank, " + TEMPLATES.map(function (t) { return t.id; }).join(", ") + ".");
     if (b.error === "board_limit") throw new ToolError("You already have the most boards allowed (" + b.limit + ").");
     if (b.error === "quota") throw new ToolError("Your storage is full.");
     throw new ToolError("The whiteboard's storage is full.");
   }
-  return { id: b.id, name: b.name, url: boardUrl(c, b.id) };
+  const out = { id: b.id, name: b.name, url: boardUrl(c, b.id) };
+  if (b.template) out.template = b.template;
+  return out;
+}
+
+async function toolExportBoard(c, args) {
+  const acc = await resolveBoard(c, args.board_id, false);
+  const fmt = args.format === undefined || args.format === null ? "markdown" : String(args.format);
+  if (fmt !== "markdown" && fmt !== "json") throw new ToolError("format must be markdown or json.");
+  const body = await loadRoom(c, acc.row.id);
+  const model = stormingModel(body.elements || [], body.votes || {});
+  const when = new Date();
+  if (fmt === "json") return toJson(model, acc.row.name, acc.row.id, when);
+  return { board: { id: acc.row.id, name: acc.row.name, url: boardUrl(c, acc.row.id) }, markdown: toMarkdown(model, acc.row.name, when) };
 }
 
 async function toolGetBoard(c, args) {
@@ -1113,6 +1154,7 @@ const HANDLERS = {
   update_elements: toolUpdateElements,
   delete_elements: toolDeleteElements,
   find_icons: toolFindIcons,
+  export_board: toolExportBoard,
 };
 
 // ---------- JSON-RPC over HTTP ----------

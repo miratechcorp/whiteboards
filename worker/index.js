@@ -7,6 +7,10 @@ import STYLES_CSS from "./styles.txt";
 import SHAPES_JS from "./shapes.txt";
 import SHAPES_DATA_JS from "./shapes-data.txt";
 import STICKIES_JS from "./stickies.txt";
+import STORMING_JS from "./storming.txt";
+import SESSION_JS from "./session.txt";
+import { TEMPLATES, findTemplate, templateElements } from "./templates.js";
+import { VOTE_TYPES } from "../public/storming.js";
 import { DurableObject } from "cloudflare:workers";
 import { OAuthProvider, AuthorizationError, CimdFetchError } from "@cloudflare/workers-oauth-provider";
 import { handleMcp } from "./mcp.js";
@@ -227,7 +231,9 @@ function cleanEmail(e) {
 }
 
 // Make a new empty board for this person, within their limits.
-async function createBoard(env, me, rawName) {
+async function createBoard(env, me, rawName, template) {
+  const tpl = findTemplate(template);
+  if (tpl === undefined) return { error: "bad_template" };
   const u = await usage(env, me);
   if (!isExempt(env, me) && u.boards >= MAX_BOARDS_PER_USER) return { error: "board_limit", limit: MAX_BOARDS_PER_USER };
   const reason = quotaReason(env, me, u, 0);
@@ -235,10 +241,11 @@ async function createBoard(env, me, rawName) {
   const id = crypto.randomUUID();
   const t = nowIso();
   const name = cleanName(rawName);
+  const elements = tpl ? JSON.stringify(templateElements(tpl.id)) : "[]";
   await env.DB.prepare(
-    "INSERT INTO boards (id, owner, name, elements, app_state, thumbnail, version, created_at, updated_at) VALUES (?, ?, ?, '[]', '{}', NULL, 0, ?, ?)"
-  ).bind(id, me, name, t, t).run();
-  return { id: id, name: name, created_at: t, updated_at: t };
+    "INSERT INTO boards (id, owner, name, elements, app_state, thumbnail, version, created_at, updated_at) VALUES (?, ?, ?, ?, '{}', NULL, 0, ?, ?)"
+  ).bind(id, me, name, elements, t, t).run();
+  return { id: id, name: name, template: tpl ? tpl.id : null, created_at: t, updated_at: t };
 }
 
 // Store images an agent placed (icons), counted against the board owner's storage.
@@ -330,6 +337,10 @@ async function handleApi(request, env, url) {
     return json({ error: "not_found" }, 404);
   }
 
+  if (path === "/api/templates" && method === "GET") {
+    return json({ templates: TEMPLATES.map(function (t) { return { id: t.id, name: t.name, description: t.description }; }) });
+  }
+
   if (seg[1] !== "boards") return json({ error: "not_found" }, 404);
 
   // /api/boards
@@ -346,7 +357,8 @@ async function handleApi(request, env, url) {
     }
     if (method === "POST") {
       const body = await readJson(request, 10000);
-      const b = await createBoard(env, me, body.name);
+      const b = await createBoard(env, me, body.name, body.template);
+      if (b.error === "bad_template") return json(b, 400);
       if (b.error === "board_limit") return json(b, 403);
       if (b.error === "quota") return json(b, 413);
       if (b.error) return json({ error: b.error }, 507);
@@ -399,6 +411,7 @@ async function handleApi(request, env, url) {
       await env.DB.batch([
         env.DB.prepare("DELETE FROM board_files WHERE board_id = ?").bind(id),
         env.DB.prepare("DELETE FROM board_members WHERE board_id = ?").bind(id),
+        env.DB.prepare("DELETE FROM board_snapshots WHERE board_id = ?").bind(id),
         env.DB.prepare("DELETE FROM boards WHERE id = ? AND owner = ?").bind(id, me),
       ]);
       await tellRoom(env, id, "/reset", {});
@@ -486,6 +499,32 @@ async function handleApi(request, env, url) {
         return isOwner ? json({ members: await listMembers(env, id) }) : json({ ok: true });
       }
       return json({ error: "method_not_allowed" }, 405);
+    }
+    return json({ error: "not_found" }, 404);
+  }
+
+  // /api/boards/:id/snapshots, .../snapshots/:snapId/restore  (history)
+  if (seg[3] === "snapshots") {
+    if (!canEdit) return json({ error: "forbidden" }, 403);
+    if (seg.length === 4 && method === "GET") {
+      const r = await env.DB.prepare(
+        "SELECT id, created_at, created_by, label, kind, item_count FROM board_snapshots WHERE board_id = ? ORDER BY created_at DESC LIMIT 50"
+      ).bind(id).all();
+      return json({ snapshots: r.results || [], canRestore: isOwner });
+    }
+    if (seg.length === 4 && method === "POST") {
+      const body = await readJson(request, 2000);
+      const res = await roomStub(env, id).fetch("https://room/snapshot", {
+        method: "POST", body: JSON.stringify({ board: id, by: me, label: String(body.label || "").slice(0, 80) }),
+      });
+      return json(await res.json(), res.status);
+    }
+    if (seg.length === 6 && seg[5] === "restore" && method === "POST") {
+      if (!isOwner) return json({ error: "forbidden" }, 403);
+      const res = await roomStub(env, id).fetch("https://room/restore", {
+        method: "POST", body: JSON.stringify({ board: id, by: me, snapshot: seg[4] }),
+      });
+      return json(await res.json(), res.status);
     }
     return json({ error: "not_found" }, 404);
   }
@@ -641,6 +680,26 @@ const CURSOR_COLORS = ["#e03131", "#2f9e44", "#1971c2", "#f08c00", "#9c36b5", "#
 const MAX_SOCKETS_PER_ROOM = 200;
 const FLUSH_DELAY_MS = 2000;
 const KEEP_DELETED_MS = 86400000;
+const SNAPSHOT_EVERY_MS = 10 * 60000;      // an automatic snapshot at most every 10 minutes of editing
+const SNAPSHOT_KEEP_MIN = 3;               // always keep the newest few...
+const SNAPSHOT_KEEP_MAX = 20;              // ...and at most this many per board...
+const SNAPSHOT_BYTES_PER_BOARD = 3000000;  // ...within about 3 MB per board
+const MAX_DOTS = 20;
+const MAX_TIMER_SECONDS = 4 * 3600;
+
+function liveCount(list) {
+  let n = 0;
+  for (let i = 0; i < list.length; i++) if (!list[i].isDeleted) n++;
+  return n;
+}
+
+function finite(v, min, max) {
+  return typeof v === "number" && isFinite(v) && v >= min && v <= max;
+}
+
+function randInt() {
+  return crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
+}
 
 function colorFor(email) {
   let h = 0;
@@ -660,6 +719,10 @@ function peerInfo(a) {
   return { id: a.id, name: a.name, color: a.color, role: a.role };
 }
 
+function sameEl(a, b) {
+  return a.version === b.version && a.versionNonce === b.versionNonce && !a.isDeleted === !b.isDeleted;
+}
+
 export class BoardRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -673,6 +736,9 @@ export class BoardRoom extends DurableObject {
     this.storedSize = 0;
     this.q = null;
     this.dbSize = 0;
+    this.savedCount = 0;
+    this.lastSnap = undefined;
+    this.skipGuard = false;
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
@@ -690,6 +756,7 @@ export class BoardRoom extends DurableObject {
         self.owner = row.owner;
         self.appState = JSON.parse(row.app_state || "{}");
         self.storedSize = (row.elements || "").length + (row.app_state || "").length;
+        self.savedCount = liveCount(Array.from(map.values()));
         return true;
       }, function (e) {
         self.loading = null;
@@ -720,8 +787,170 @@ export class BoardRoom extends DurableObject {
     });
   }
 
+  // ----- session: facilitator, timer, dot voting -----
+
+  session() {
+    if (!this.appState.session || typeof this.appState.session !== "object") this.appState.session = {};
+    return this.appState.session;
+  }
+
+  // The facilitator is whoever's socket is marked as leading, so it survives the room sleeping.
+  leaderInfo() {
+    let out = null;
+    this.ctx.getWebSockets().forEach(function (ws) {
+      const a = ws.deserializeAttachment();
+      if (a && a.leading && !out) out = { leader: { id: a.id, name: a.name }, view: a.view || null };
+    });
+    return out || { leader: null, view: null };
+  }
+
+  voteSummary(email) {
+    const s = this.session();
+    const votes = s.votes || {};
+    const counts = {};
+    const mine = {};
+    let used = 0;
+    Object.keys(votes).forEach(function (id) {
+      const v = votes[id] || {};
+      let n = 0;
+      Object.keys(v).forEach(function (e) { n += v[e]; });
+      if (n) counts[id] = n;
+      if (v[email]) { mine[id] = v[email]; used += v[email]; }
+    });
+    const voting = s.voting || null;
+    return { voting: voting, counts: counts, mine: mine, left: voting && voting.open ? Math.max(0, voting.dots - used) : 0 };
+  }
+
+  sendVotes() {
+    const self = this;
+    this.ctx.getWebSockets().forEach(function (ws) {
+      const a = ws.deserializeAttachment();
+      if (!a) return;
+      try { ws.send(JSON.stringify(Object.assign({ type: "votes" }, self.voteSummary(a.email)))); } catch (e) { /* closing */ }
+    });
+  }
+
+  sessionFor(email) {
+    const li = this.leaderInfo();
+    return { leader: li.leader, view: li.view, timer: this.session().timer || null, votes: this.voteSummary(email), now: Date.now() };
+  }
+
+  // ----- history -----
+
+  async lastSnapshot() {
+    if (this.lastSnap === undefined) {
+      const row = await this.env.DB.prepare(
+        "SELECT created_at FROM board_snapshots WHERE board_id = ? ORDER BY created_at DESC LIMIT 1"
+      ).bind(this.boardId).first();
+      this.lastSnap = row ? Date.parse(row.created_at) : 0;
+    }
+    return this.lastSnap;
+  }
+
+  async saveSnapshot(elements, appState, label, kind, by) {
+    const live = elements.filter(function (el) { return !el.isDeleted; });
+    const data = JSON.stringify(live);
+    const app = JSON.stringify({ viewBackgroundColor: appState.viewBackgroundColor, gridModeEnabled: !!appState.gridModeEnabled });
+    const id = crypto.randomUUID();
+    const t = nowIso();
+    await this.env.DB.prepare(
+      "INSERT INTO board_snapshots (id, board_id, created_at, created_by, label, kind, elements, app_state, item_count, size) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(id, this.boardId, t, by || "", label, kind, data, app, live.length, data.length + app.length).run();
+    this.lastSnap = Date.parse(t);
+    await this.pruneSnapshots();
+    return { id: id, created_at: t, label: label, kind: kind, item_count: live.length };
+  }
+
+  // Keep the newest few always, then as many as fit in the per-board allowance.
+  async pruneSnapshots() {
+    const r = await this.env.DB.prepare(
+      "SELECT id, size FROM board_snapshots WHERE board_id = ? ORDER BY created_at DESC"
+    ).bind(this.boardId).all();
+    const rows = r.results || [];
+    let total = 0;
+    const drop = [];
+    rows.forEach(function (row, i) {
+      total += Number(row.size) || 0;
+      if (i >= SNAPSHOT_KEEP_MIN && (i >= SNAPSHOT_KEEP_MAX || total > SNAPSHOT_BYTES_PER_BOARD)) drop.push(row.id);
+    });
+    if (!drop.length) return;
+    const db = this.env.DB;
+    await db.batch(drop.map(function (sid) { return db.prepare("DELETE FROM board_snapshots WHERE id = ?").bind(sid); }));
+  }
+
+  // Before saving: if most of the board just disappeared, keep what was saved before;
+  // otherwise take a snapshot every so often while people edit.
+  async autoSnapshot(list) {
+    if (this.dbSize > DB_SOFT_LIMIT_BYTES) return;
+    const count = liveCount(list);
+    const skip = this.skipGuard;
+    this.skipGuard = false;
+    try {
+      if (!skip && this.savedCount >= 6 && count < this.savedCount * 0.5) {
+        const row = await this.env.DB.prepare("SELECT elements, app_state FROM boards WHERE id = ?").bind(this.boardId).first();
+        if (row) {
+          await this.saveSnapshot(JSON.parse(row.elements || "[]"), JSON.parse(row.app_state || "{}"),
+            "Before " + (this.savedCount - count) + " items were removed", "auto", "");
+        }
+        return;
+      }
+      if (count && Date.now() - (await this.lastSnapshot()) >= SNAPSHOT_EVERY_MS) {
+        await this.saveSnapshot(list, this.appState, "Autosave", "auto", "");
+      }
+    } catch (e) {
+      // History is a safety net; saving the board matters more.
+    }
+  }
+
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === "/snapshot" && request.method === "POST") {
+      const body = await request.json();
+      if (!(await this.load(String(body.board || "")))) return Response.json({ error: "not_found" }, { status: 404 });
+      if (this.dbSize > DB_SOFT_LIMIT_BYTES) return Response.json({ error: "storage_full" }, { status: 507 });
+      const snap = await this.saveSnapshot(this.sceneList(), this.appState, String(body.label || "").trim() || "Saved by hand", "manual", String(body.by || ""));
+      return Response.json({ snapshot: snap });
+    }
+    if (url.pathname === "/restore" && request.method === "POST") {
+      const body = await request.json();
+      if (!(await this.load(String(body.board || "")))) return Response.json({ error: "not_found" }, { status: 404 });
+      const row = await this.env.DB.prepare(
+        "SELECT elements, app_state, label, created_at FROM board_snapshots WHERE id = ? AND board_id = ?"
+      ).bind(String(body.snapshot || ""), this.boardId).first();
+      if (!row) return Response.json({ error: "not_found" }, { status: 404 });
+      // Keep the board as it is now, so the restore itself can be undone.
+      await this.saveSnapshot(this.sceneList(), this.appState, "Before restoring \u201c" + row.label + "\u201d", "restore", String(body.by || ""));
+      const snap = JSON.parse(row.elements || "[]");
+      const want = new Map();
+      snap.forEach(function (el) { if (el && el.id) want.set(el.id, el); });
+      const now = Date.now();
+      const changes = [];
+      this.scene.forEach(function (cur) {
+        if (!cur.isDeleted && !want.has(cur.id)) {
+          changes.push(Object.assign({}, cur, { isDeleted: true, version: (cur.version || 0) + 1, versionNonce: randInt(), updated: now }));
+        }
+      });
+      const scene = this.scene;
+      want.forEach(function (el) {
+        const cur = scene.get(el.id);
+        if (cur && sameEl(cur, el)) return;
+        const v = Math.max(cur ? cur.version || 0 : 0, el.version || 0) + 1;
+        changes.push(Object.assign({}, el, { isDeleted: false, version: v, versionNonce: randInt(), updated: now }));
+      });
+      changes.forEach(function (el) { scene.set(el.id, el); });
+      const app = JSON.parse(row.app_state || "{}");
+      const next = { viewBackgroundColor: typeof app.viewBackgroundColor === "string" ? app.viewBackgroundColor : this.appState.viewBackgroundColor, gridModeEnabled: !!app.gridModeEnabled };
+      this.appState = Object.assign({}, this.appState, next);
+      if (changes.length) this.broadcast({ type: "update", elements: changes });
+      this.broadcast({ type: "app", appState: next });
+      this.broadcast({ type: "restored", label: row.label, created_at: row.created_at });
+      this.skipGuard = true;
+      this.dirty = true;
+      clearTimeout(this.flushTimer);
+      this.flushTimer = null;
+      await this.flush();
+      return Response.json({ ok: true, changed: changes.length, saved: !this.dirty });
+    }
     if (url.pathname === "/ws") {
       const email = request.headers.get("X-Email") || "";
       const role = request.headers.get("X-Role") === "write" ? "write" : "read";
@@ -739,14 +968,14 @@ export class BoardRoom extends DurableObject {
         const a = ws.deserializeAttachment();
         if (a) peers.push(peerInfo(a));
       });
-      server.send(JSON.stringify({ type: "init", elements: this.sceneList(), appState: this.appState, you: peerInfo(att), role: role, peers: peers }));
+      server.send(JSON.stringify({ type: "init", elements: this.sceneList(), appState: this.appState, you: peerInfo(att), role: role, peers: peers, session: this.sessionFor(email) }));
       this.broadcast({ type: "join", peer: peerInfo(att) }, server);
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     // The agent endpoint reads the live board here (the database can be a couple of seconds behind).
     if (url.pathname === "/scene" && request.method === "GET") {
       if (!(await this.load(url.searchParams.get("board") || ""))) return new Response("Not found", { status: 404 });
-      return Response.json({ elements: Array.from(this.scene.values()) });
+      return Response.json({ elements: Array.from(this.scene.values()), votes: this.session().votes || {} });
     }
     // ...and changes it here, merged like any editor's changes and passed on to everyone live.
     if (url.pathname === "/apply" && request.method === "POST") {
@@ -782,6 +1011,7 @@ export class BoardRoom extends DurableObject {
     }
     if (url.pathname === "/member" && request.method === "POST") {
       const body = await request.json();
+      const self = this;
       this.ctx.getWebSockets(String(body.email || "")).forEach(function (ws) {
         try {
           if (!body.role) {
@@ -791,8 +1021,11 @@ export class BoardRoom extends DurableObject {
           }
           const a = ws.deserializeAttachment();
           a.role = body.role === "write" ? "write" : "read";
+          const stopped = a.leading && a.role !== "write";
+          if (stopped) { a.leading = false; a.view = null; }
           ws.serializeAttachment(a);
           ws.send(JSON.stringify({ type: "role", role: a.role }));
+          if (stopped) self.broadcast({ type: "lead", leader: null });
         } catch (e) { /* closing */ }
       });
       return new Response("ok");
@@ -827,12 +1060,128 @@ export class BoardRoom extends DurableObject {
       }, ws);
       return;
     }
-    if (m.type !== "update" && m.type !== "app") return;
+    if (m.type === "view") {
+      // The facilitator's view, passed on so everyone following sees the same area.
+      const v = m.view || {};
+      if (!a.leading || !finite(v.x, -1e7, 1e7) || !finite(v.y, -1e7, 1e7) || !finite(v.w, 1, 1e7) || !finite(v.h, 1, 1e7)) return;
+      a.view = { x: v.x, y: v.y, w: v.w, h: v.h };
+      ws.serializeAttachment(a);
+      this.broadcast({ type: "view", id: a.id, view: a.view }, ws);
+      return;
+    }
+    if (m.type === "vote") {
+      // Anyone on the board may vote, viewers too, while a round is open.
+      if (!(await this.load(a.board))) return;
+      const s = this.session();
+      const voting = s.voting;
+      const id = String(m.id || "");
+      const el = this.scene.get(id);
+      const kind = el && el.customData && el.customData.sticky;
+      if (!voting || !voting.open || !el || el.isDeleted || VOTE_TYPES.indexOf(kind) === -1) {
+        ws.send(JSON.stringify(Object.assign({ type: "votes" }, this.voteSummary(a.email))));
+        return;
+      }
+      const votes = s.votes || (s.votes = {});
+      const sum = this.voteSummary(a.email);
+      const v = votes[id] || {};
+      if (m.delta > 0) {
+        if (sum.left <= 0) { ws.send(JSON.stringify(Object.assign({ type: "votes" }, sum))); return; }
+        v[a.email] = (v[a.email] || 0) + 1;
+        votes[id] = v;
+      } else {
+        if (!v[a.email]) return;
+        v[a.email]--;
+        if (!v[a.email]) delete v[a.email];
+        if (Object.keys(v).length) votes[id] = v; else delete votes[id];
+      }
+      this.sendVotes();
+      this.markDirty();
+      return;
+    }
+    if (m.type !== "update" && m.type !== "app" && m.type !== "lead" && m.type !== "timer" && m.type !== "voting") return;
     if (a.role !== "write") {
+      if (m.type === "lead" || m.type === "timer" || m.type === "voting") {
+        ws.send(JSON.stringify({ type: "error", error: "editors_only" }));
+        return;
+      }
       ws.send(JSON.stringify({ type: "error", error: "read_only" }));
       return;
     }
+    if (m.type === "lead") {
+      // One facilitator at a time: taking the lead hands it over from whoever had it.
+      const me = a.id;
+      let changed = false;
+      this.ctx.getWebSockets().forEach(function (w) {
+        const b = w.deserializeAttachment();
+        if (!b) return;
+        const want = !!m.on && b.id === me;
+        if (!!b.leading !== want) {
+          b.leading = want;
+          b.view = want && m.view && finite(m.view.x, -1e7, 1e7) && finite(m.view.y, -1e7, 1e7) && finite(m.view.w, 1, 1e7) && finite(m.view.h, 1, 1e7)
+            ? { x: m.view.x, y: m.view.y, w: m.view.w, h: m.view.h } : null;
+          w.serializeAttachment(b);
+          changed = true;
+        }
+      });
+      if (changed) {
+        const li = this.leaderInfo();
+        this.broadcast({ type: "lead", leader: li.leader, view: li.view });
+      }
+      return;
+    }
+
     if (!(await this.load(a.board))) return;
+
+    if (m.type === "timer") {
+      const s = this.session();
+      const now = Date.now();
+      let t = s.timer || null;
+      if (m.action === "start") {
+        const secs = Math.round(Number(m.seconds));
+        if (!finite(secs, 10, MAX_TIMER_SECONDS)) return;
+        t = { label: String(m.label || "").trim().slice(0, 80), duration: secs * 1000, endsAt: now + secs * 1000, left: null, by: a.name };
+      } else if (!t) {
+        return;
+      } else if (m.action === "pause" && t.endsAt) {
+        t = Object.assign({}, t, { left: Math.max(0, t.endsAt - now), endsAt: null });
+      } else if (m.action === "resume" && t.left !== null && t.left !== undefined) {
+        t = Object.assign({}, t, { endsAt: now + t.left, left: null });
+      } else if (m.action === "add") {
+        const ms = Math.round(Number(m.seconds)) * 1000;
+        if (!finite(ms, -3600000, 3600000)) return;
+        t = t.endsAt
+          ? Object.assign({}, t, { endsAt: Math.max(now, t.endsAt + ms), duration: Math.max(0, t.duration + ms) })
+          : Object.assign({}, t, { left: Math.max(0, t.left + ms), duration: Math.max(0, t.duration + ms) });
+      } else if (m.action === "stop") {
+        t = null;
+      } else {
+        return;
+      }
+      s.timer = t;
+      this.broadcast({ type: "timer", timer: t, now: now });
+      this.markDirty();
+      return;
+    }
+
+    if (m.type === "voting") {
+      const s = this.session();
+      if (m.action === "start") {
+        const dots = Math.round(Number(m.dots));
+        if (!finite(dots, 1, MAX_DOTS)) return;
+        s.voting = { open: true, dots: dots, round: ((s.voting && s.voting.round) || 0) + 1, by: a.name };
+        s.votes = {};
+      } else if (m.action === "end" && s.voting) {
+        s.voting = Object.assign({}, s.voting, { open: false });
+      } else if (m.action === "clear") {
+        s.voting = null;
+        s.votes = {};
+      } else {
+        return;
+      }
+      this.sendVotes();
+      this.markDirty();
+      return;
+    }
 
     if (m.type === "app") {
       const s = m.appState || {};
@@ -880,6 +1229,7 @@ export class BoardRoom extends DurableObject {
     const a = ws.deserializeAttachment();
     try { ws.close(1000, "bye"); } catch (e) { /* already closed */ }
     if (a) this.broadcast({ type: "leave", id: a.id }, ws);
+    if (a && a.leading) this.broadcast({ type: "lead", leader: null, view: null }, ws);
     const open = this.ctx.getWebSockets().filter(function (w) { return w !== ws && w.readyState === 1; });
     if (!open.length && this.dirty) {
       clearTimeout(this.flushTimer);
@@ -930,10 +1280,12 @@ export class BoardRoom extends DurableObject {
         this.tellWriters({ type: "error", error: problem });
         return;
       }
+      await this.autoSnapshot(list);
       const res = await this.env.DB.prepare(
         "UPDATE boards SET elements = ?, app_state = ?, version = version + 1, updated_at = ? WHERE id = ?"
       ).bind(elements, appState, nowIso(), this.boardId).run();
       this.storedSize = size;
+      this.savedCount = liveCount(list);
       if (res.meta && res.meta.size_after) this.dbSize = Number(res.meta.size_after);
       this.broadcast({ type: "saved" });
     } catch (e) {
@@ -957,6 +1309,8 @@ const appHandler = {
     if (url.pathname === "/shapes.js") return text(SHAPES_JS, "text/javascript; charset=utf-8");
     if (url.pathname === "/shapes-data.js") return text(SHAPES_DATA_JS, "text/javascript; charset=utf-8");
     if (url.pathname === "/stickies.js") return text(STICKIES_JS, "text/javascript; charset=utf-8");
+    if (url.pathname === "/storming.js") return text(STORMING_JS, "text/javascript; charset=utf-8");
+    if (url.pathname === "/session.js") return text(SESSION_JS, "text/javascript; charset=utf-8");
     if (url.pathname === "/styles.css") return text(STYLES_CSS, "text/css; charset=utf-8");
     return text(INDEX_HTML, "text/html; charset=utf-8");
   },

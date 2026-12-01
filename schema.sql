@@ -28,3 +28,17 @@ CREATE TABLE IF NOT EXISTS board_members (
   PRIMARY KEY (board_id, email)
 );
 CREATE INDEX IF NOT EXISTS board_members_email ON board_members (email, status);
+-- History: snapshots of a board to restore after an accidental wipe (owner only).
+CREATE TABLE IF NOT EXISTS board_snapshots (
+  id TEXT PRIMARY KEY,
+  board_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  label TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  elements TEXT NOT NULL,
+  app_state TEXT NOT NULL,
+  item_count INTEGER NOT NULL,
+  size INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS board_snapshots_board ON board_snapshots (board_id, created_at DESC);

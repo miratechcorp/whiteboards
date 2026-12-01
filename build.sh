@@ -8,3 +8,5 @@ cp public/styles.css worker/styles.txt
 cp public/shapes.js worker/shapes.txt
 cp public/shapes-data.js worker/shapes-data.txt
 cp public/stickies.js worker/stickies.txt
+cp public/storming.js worker/storming.txt
+cp public/session.js worker/session.txt
