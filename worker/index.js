@@ -5,7 +5,10 @@ import INDEX_HTML from "./index.txt";
 import APP_JS from "./app.txt";
 import STYLES_CSS from "./styles.txt";
 import SHAPES_JS from "./shapes.txt";
+import SHAPES_DATA_JS from "./shapes-data.txt";
 import { DurableObject } from "cloudflare:workers";
+import { OAuthProvider, AuthorizationError, CimdFetchError } from "@cloudflare/workers-oauth-provider";
+import { handleMcp } from "./mcp.js";
 
 const MAX_SCENE_BYTES = 1900000;
 const MAX_FILE_BYTES = 1900000;
@@ -68,7 +71,8 @@ async function getCerts(teamDomain, force) {
 }
 
 async function verifyAccess(request, env) {
-  if (env.AUTH_MODE === "off") return "test@local";
+  // Local testing only: no sign-in, and a header picks who you are.
+  if (env.AUTH_MODE === "off") return cleanEmail(request.headers.get("X-Test-Email") || "test@local");
   const token = request.headers.get("Cf-Access-Jwt-Assertion");
   if (!token) return null;
   const parts = token.split(".");
@@ -120,6 +124,12 @@ function ownerEmails(env) {
 
 function isOpenSignup(env) {
   return String(env.OPEN_SIGNUP || "").toLowerCase() === "true";
+}
+
+// Whether this person may still use the app (checked again for agents, since
+// a token outlives the sign-in that created it).
+function isAllowed(env, email) {
+  return isOpenSignup(env) || ownerEmails(env).indexOf(String(email || "").toLowerCase()) !== -1;
 }
 
 function isExempt(env, owner) {
@@ -215,6 +225,46 @@ function cleanEmail(e) {
   return String(e || "").trim().toLowerCase();
 }
 
+// Make a new empty board for this person, within their limits.
+async function createBoard(env, me, rawName) {
+  const u = await usage(env, me);
+  if (!isExempt(env, me) && u.boards >= MAX_BOARDS_PER_USER) return { error: "board_limit", limit: MAX_BOARDS_PER_USER };
+  const reason = quotaReason(env, me, u, 0);
+  if (reason) return { error: reason, used: u.used, limit: USER_QUOTA_BYTES };
+  const id = crypto.randomUUID();
+  const t = nowIso();
+  const name = cleanName(rawName);
+  await env.DB.prepare(
+    "INSERT INTO boards (id, owner, name, elements, app_state, thumbnail, version, created_at, updated_at) VALUES (?, ?, ?, '[]', '{}', NULL, 0, ?, ?)"
+  ).bind(id, me, name, t, t).run();
+  return { id: id, name: name, created_at: t, updated_at: t };
+}
+
+// Store images an agent placed (icons), counted against the board owner's storage.
+async function saveFiles(env, row, files) {
+  const ids = Array.from(files.keys());
+  const stmt = env.DB.prepare(
+    "SELECT file_id FROM board_files WHERE board_id = ? AND file_id IN (" + ids.map(function () { return "?"; }).join(",") + ")"
+  );
+  const have = await stmt.bind.apply(stmt, [row.id].concat(ids)).all();
+  const known = (have.results || []).map(function (r) { return r.file_id; });
+  const todo = ids.filter(function (f) { return known.indexOf(f) === -1; });
+  if (!todo.length) return;
+  let extra = 0;
+  todo.forEach(function (f) { extra += files.get(f).length; });
+  const reason = quotaReason(env, row.owner, await usage(env, row.owner), extra);
+  if (reason) {
+    const err = new Error(reason === "quota" ? "The board owner's storage is full." : "The whiteboard's storage is full.");
+    err.status = 413;
+    throw err;
+  }
+  await env.DB.batch(todo.map(function (f) {
+    return env.DB.prepare(
+      "INSERT OR IGNORE INTO board_files (board_id, file_id, mime_type, data_url, created) VALUES (?, ?, 'image/svg+xml', ?, ?)"
+    ).bind(row.id, f, files.get(f), Date.now());
+  }));
+}
+
 async function handleApi(request, env, url) {
   const me = await verifyAccess(request, env);
   if (!me) return json({ error: "unauthorized" }, 401);
@@ -252,6 +302,33 @@ async function handleApi(request, env, url) {
     return json({ error: "not_found" }, 404);
   }
 
+  // /api/agents and /api/agents/:grantId  (AI agents this person connected)
+  if (seg[1] === "agents") {
+    const oauth = env.OAUTH_PROVIDER;
+    if (!oauth) return json({ agents: [] });
+    const userId = encodeURIComponent(me);
+    if (seg.length === 2 && method === "GET") {
+      const agents = [];
+      let cursor;
+      for (let page = 0; page < 5; page++) {
+        const r = await oauth.listUserGrants(userId, { limit: 100, cursor: cursor });
+        (r.items || []).forEach(function (g) {
+          const m = g.metadata || {};
+          agents.push({ id: g.id, name: m.client || g.clientId, domain: m.domain || null, created: g.createdAt });
+        });
+        cursor = r.cursor;
+        if (!cursor) break;
+      }
+      agents.sort(function (a, b) { return b.created - a.created; });
+      return json({ agents: agents });
+    }
+    if (seg.length === 3 && method === "DELETE") {
+      await oauth.revokeGrant(seg[2], userId);
+      return json({ ok: true });
+    }
+    return json({ error: "not_found" }, 404);
+  }
+
   if (seg[1] !== "boards") return json({ error: "not_found" }, 404);
 
   // /api/boards
@@ -268,19 +345,11 @@ async function handleApi(request, env, url) {
     }
     if (method === "POST") {
       const body = await readJson(request, 10000);
-      const u = await usage(env, me);
-      if (!isExempt(env, me) && u.boards >= MAX_BOARDS_PER_USER) {
-        return json({ error: "board_limit", limit: MAX_BOARDS_PER_USER }, 403);
-      }
-      const full = quotaError(env, me, u, 0);
-      if (full) return full;
-      const id = crypto.randomUUID();
-      const t = nowIso();
-      const name = cleanName(body.name);
-      await env.DB.prepare(
-        "INSERT INTO boards (id, owner, name, elements, app_state, thumbnail, version, created_at, updated_at) VALUES (?, ?, ?, '[]', '{}', NULL, 0, ?, ?)"
-      ).bind(id, me, name, t, t).run();
-      return json({ board: { id: id, name: name, created_at: t, updated_at: t } }, 201);
+      const b = await createBoard(env, me, body.name);
+      if (b.error === "board_limit") return json(b, 403);
+      if (b.error === "quota") return json(b, 413);
+      if (b.error) return json({ error: b.error }, 507);
+      return json({ board: b }, 201);
     }
     return json({ error: "method_not_allowed" }, 405);
   }
@@ -449,6 +518,116 @@ async function handleApi(request, env, url) {
   return json({ error: "not_found" }, 404);
 }
 
+// ---------- Connecting an AI agent (OAuth consent page) ----------
+//
+// An MCP client (Claude, Claude Code, ...) sends the person here. Cloudflare
+// Access signs them in as usual; this page asks whether the agent may work on
+// the whiteboard as them. The agent then gets a token that carries only their
+// email, so it has exactly their access.
+
+const SCOPES = ["whiteboard", "offline_access"];
+
+function esc(v) {
+  return String(v === undefined || v === null ? "" : v).replace(/[&<>"']/g, function (ch) { return "&#" + ch.charCodeAt(0) + ";"; });
+}
+
+function page(title, body, headers, status) {
+  const h = headers || new Headers();
+  h.set("Content-Type", "text/html; charset=utf-8");
+  h.set("Cache-Control", "no-store");
+  h.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");
+  Object.keys(SECURITY_HEADERS).forEach(function (k) { h.set(k, SECURITY_HEADERS[k]); });
+  const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+    "<title>" + esc(title) + "</title><style>" +
+    "body{font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#f5f5f7;color:#1e1e1e}" +
+    ".card{max-width:460px;margin:8vh auto;background:#fff;border-radius:14px;padding:28px;box-shadow:0 2px 16px rgba(0,0,0,.08)}" +
+    "h1{font-size:21px;margin:0 0 12px}ul{padding-left:20px}li{margin:4px 0}.muted{color:#666;font-size:14px}" +
+    ".warn{background:#fff4e6;border-radius:8px;padding:10px 12px;font-size:14px}" +
+    ".row{display:flex;gap:10px;margin-top:20px}button{font:inherit;padding:9px 18px;border-radius:8px;border:1px solid #ccc;background:#fff;cursor:pointer}" +
+    "button.primary{background:#6965db;border-color:#6965db;color:#fff}" +
+    "@media (prefers-color-scheme:dark){body{background:#121212;color:#eee}.card{background:#1e1e1e}.muted{color:#aaa}.warn{background:#3b2a12}button{background:#2a2a2a;color:#eee;border-color:#444}}" +
+    '</style></head><body><div class="card">' + body + "</div></body></html>";
+  return new Response(html, { status: status || 200, headers: h });
+}
+
+function authError(e) {
+  if (e instanceof AuthorizationError && e.redirectTo) return Response.redirect(e.redirectTo, 302);
+  if (e instanceof AuthorizationError || e instanceof CimdFetchError) {
+    const msg = e instanceof AuthorizationError ? (e.description || e.message) : "This app could not be verified.";
+    return page("Can't connect", "<h1>Can't connect this agent</h1><p>" + esc(msg) + "</p><p class=\"muted\">Start connecting again from the agent.</p>", null, 400);
+  }
+  throw e;
+}
+
+async function handleAuthorize(request, env) {
+  const me = await verifyAccess(request, env);
+  if (!me) return page("Sign in", "<h1>Please sign in</h1><p>Open the whiteboard, sign in, then connect the agent again.</p>", null, 401);
+  const oauth = env.OAUTH_PROVIDER;
+  try {
+    if (request.method === "GET") {
+      const req = await oauth.parseAuthRequest(request);
+      const d = await oauth.describeConsent(req);
+      const consent = await oauth.beginConsent(req);
+      const scopes = (d.scope || []).filter(function (x) { return SCOPES.indexOf(x) !== -1; });
+      const who = d.clientDomain
+        ? "Published by <strong>" + esc(d.clientDomain) + "</strong>."
+        : "This app named itself; the name isn't verified.";
+      const body =
+        "<h1>Let " + esc(d.clientName) + " use your whiteboard?</h1>" +
+        "<p>It will work as <strong>" + esc(me) + "</strong> and can do only what you can:</p>" +
+        "<ul><li>See your boards and the boards shared with you</li>" +
+        "<li>Add, move, change and delete things on boards you can edit, live for everyone on the board</li>" +
+        "<li>Create new boards for you</li></ul>" +
+        "<p class=\"muted\">It can't share boards, invite people or delete boards. You can disconnect it any time on the Boards page.</p>" +
+        "<p class=\"muted\">" + who + " Access goes to <strong>" + esc(d.redirectHost) + "</strong>.</p>" +
+        (d.redirectIsLoopback ? '<p class="warn">This sends access to an app on your computer. Continue only if you just started connecting from it.</p>' : "") +
+        '<form method="post"><input type="hidden" name="handle" value="' + esc(consent.handle) + '">' +
+        scopes.map(function (x) { return '<input type="hidden" name="scope" value="' + esc(x) + '">'; }).join("") +
+        '<div class="row"><button class="primary" name="decision" value="approve">Allow</button>' +
+        '<button name="decision" value="deny">Deny</button></div></form>';
+      return page("Connect " + d.clientName, body, consent.headers);
+    }
+    if (request.method === "POST") {
+      const form = await request.formData();
+      const handle = String(form.get("handle") || "");
+      if (form.get("decision") !== "approve") {
+        const denied = await oauth.denyConsent(request, handle);
+        return new Response(null, { status: 302, headers: denied.headers });
+      }
+      let scope = form.getAll("scope").map(String).filter(function (x) { return SCOPES.indexOf(x) !== -1; });
+      if (!scope.length) scope = ["whiteboard"];
+      const approved = await oauth.approveConsent(request, handle, { scope: scope });
+      const d = await oauth.describeConsent(approved.request);
+      const done = await oauth.completeAuthorization({
+        request: approved.request,
+        userId: encodeURIComponent(me),
+        metadata: { client: String(d.clientName || "").slice(0, 200), domain: d.clientDomain || null },
+        scope: approved.request.scope,
+        props: { email: me },
+      });
+      approved.headers.set("Location", done.redirectTo);
+      return new Response(null, { status: 302, headers: approved.headers });
+    }
+    return new Response(null, { status: 405, headers: { Allow: "GET, POST" } });
+  } catch (e) {
+    return authError(e);
+  }
+}
+
+// The agent's endpoint (/mcp). The OAuth library has already checked the token.
+const mcpApi = {
+  fetch: function (request, env, ctx) {
+    const email = ctx && ctx.props ? ctx.props.email : null;
+    return handleMcp(request, env, email, {
+      boardAccess: boardAccess,
+      roomStub: roomStub,
+      createBoard: createBoard,
+      saveFiles: saveFiles,
+      isAllowed: isAllowed,
+    });
+  },
+};
+
 // ---------- Live room (one Durable Object per board) ----------
 //
 // Everyone on a board connects here over a WebSocket. The room keeps the
@@ -562,6 +741,43 @@ export class BoardRoom extends DurableObject {
       server.send(JSON.stringify({ type: "init", elements: this.sceneList(), appState: this.appState, you: peerInfo(att), role: role, peers: peers }));
       this.broadcast({ type: "join", peer: peerInfo(att) }, server);
       return new Response(null, { status: 101, webSocket: pair[0] });
+    }
+    // The agent endpoint reads the live board here (the database can be a couple of seconds behind).
+    if (url.pathname === "/scene" && request.method === "GET") {
+      if (!(await this.load(url.searchParams.get("board") || ""))) return new Response("Not found", { status: 404 });
+      return Response.json({ elements: Array.from(this.scene.values()) });
+    }
+    // ...and changes it here, merged like any editor's changes and passed on to everyone live.
+    if (url.pathname === "/apply" && request.method === "POST") {
+      const body = await request.json();
+      if (!(await this.load(String(body.board || "")))) return Response.json({ error: "not_found" }, { status: 404 });
+      const els = Array.isArray(body.elements) ? body.elements.slice(0, 5000) : [];
+      const winners = [];
+      const rejected = [];
+      let extra = 0;
+      for (let i = 0; i < els.length; i++) {
+        const el = els[i];
+        if (!el || typeof el !== "object" || typeof el.id !== "string" || el.id.length > 100 || typeof el.version !== "number") continue;
+        const cur = this.scene.get(el.id);
+        if (!cur || el.version > cur.version || (el.version === cur.version && (el.versionNonce || 0) < (cur.versionNonce || 0))) {
+          winners.push(el);
+          extra += JSON.stringify(el).length - (cur ? JSON.stringify(cur).length : 0);
+        } else {
+          rejected.push(el.id);
+        }
+      }
+      if (extra > 0) {
+        if (this.storedSize + extra > MAX_SCENE_BYTES) return Response.json({ error: "too_large" }, { status: 413 });
+        const problem = await this.quotaProblem(extra);
+        if (problem) return Response.json({ error: problem }, { status: 413 });
+      }
+      const scene = this.scene;
+      winners.forEach(function (el) { scene.set(el.id, el); });
+      if (winners.length) {
+        this.broadcast({ type: "update", elements: winners });
+        this.markDirty();
+      }
+      return Response.json({ accepted: winners.length, rejected: rejected });
     }
     if (url.pathname === "/member" && request.method === "POST") {
       const body = await request.json();
@@ -725,18 +941,54 @@ export class BoardRoom extends DurableObject {
   }
 }
 
-export default {
+// Everything that isn't the agent endpoint or the OAuth machinery: the app itself.
+const appHandler = {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
       if (url.pathname.startsWith("/api/")) return await handleApi(request, env, url);
+      if (url.pathname === "/authorize") return await handleAuthorize(request, env);
     } catch (e) {
       return json({ error: e.message || "server_error" }, e.status || 500);
     }
     if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405);
     if (url.pathname === "/app.js") return text(APP_JS, "text/javascript; charset=utf-8");
     if (url.pathname === "/shapes.js") return text(SHAPES_JS, "text/javascript; charset=utf-8");
+    if (url.pathname === "/shapes-data.js") return text(SHAPES_DATA_JS, "text/javascript; charset=utf-8");
     if (url.pathname === "/styles.css") return text(STYLES_CSS, "text/css; charset=utf-8");
     return text(INDEX_HTML, "text/html; charset=utf-8");
+  },
+};
+
+// The OAuth library sits in front: it serves /mcp to agents with a valid token,
+// the OAuth endpoints (/oauth/*, /.well-known/*), and passes the rest to the app.
+// /mcp, /oauth/* and /.well-known/* are excluded from Cloudflare Access so agents
+// can reach them; /authorize and everything else stays behind Access.
+let provider = null;
+
+function getProvider(env) {
+  if (provider) return provider;
+  const origin = String(env.PUBLIC_URL || "https://whiteboard.orangecastle.net").replace(/\/+$/, "");
+  provider = new OAuthProvider({
+    apiRoute: "/mcp",
+    apiHandler: mcpApi,
+    defaultHandler: appHandler,
+    authorizeEndpoint: "/authorize",
+    tokenEndpoint: "/oauth/token",
+    clientRegistrationEndpoint: "/oauth/register",
+    scopesSupported: SCOPES,
+    resourceMetadata: {
+      resource: origin + "/mcp",
+      authorization_servers: [origin],
+      resource_name: "Whiteboard",
+    },
+    clientIdMetadataDocumentEnabled: true,
+  });
+  return provider;
+}
+
+export default {
+  fetch: function (request, env, ctx) {
+    return getProvider(env).fetch(request, env, ctx);
   },
 };

@@ -6,3 +6,4 @@ cp public/index.html worker/index.txt
 cp public/app.js worker/app.txt
 cp public/styles.css worker/styles.txt
 cp public/shapes.js worker/shapes.txt
+cp public/shapes-data.js worker/shapes-data.txt

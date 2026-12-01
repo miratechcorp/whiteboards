@@ -1,6 +1,8 @@
 name = "whiteboard"
 main = "worker/index.js"
 compatibility_date = "2025-09-01"
+# Lets the OAuth library fetch agents' published client metadata, but only from public addresses.
+compatibility_flags = ["global_fetch_strictly_public"]
 workers_dev = false
 
 [[rules]]
@@ -22,7 +24,15 @@ class_name = "BoardRoom"
 tag = "v1"
 new_sqlite_classes = ["BoardRoom"]
 
+# OAuth grants and tokens for connected AI agents (MCP). Create it with:
+#   wrangler kv namespace create whiteboard-oauth
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "85af286bf78846b9aaec3894318c442c"
+
 [vars]
+# The address people and agents use; the agent endpoint is PUBLIC_URL + "/mcp".
+PUBLIC_URL = "https://whiteboard.orangecastle.net"
 AUTH_MODE = "access"
 TEAM_DOMAIN = "little-shadow-d02c.cloudflareaccess.com"
 POLICY_AUD = "4c13402ab10dad6b1e091b55852a7ebf35cb9f2eac6f4e6b184223b18d03ac13"

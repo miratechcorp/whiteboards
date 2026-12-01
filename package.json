@@ -8,6 +8,10 @@
     "db:init": "wrangler d1 execute whiteboard --remote --file=schema.sql",
     "deploy": "./build.sh && wrangler deploy"
   },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.4.0",
+    "fractional-indexing": "^3.2.0"
+  },
   "devDependencies": {
     "wrangler": "^4.0.0"
   }

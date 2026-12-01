@@ -158,3 +158,16 @@ body.dark .members { border-color: #2e2e35; }
 }
 .wb-tag { font-size: 12px; padding: 4px 8px; border-radius: 8px; background: #e7f5ff; color: #1864ab; white-space: nowrap; }
 .wb-share { background: var(--color-primary, #6965db); color: #fff; }
+
+/* AI agents */
+.agents { margin-top: 8px; max-width: 720px; }
+.agents p { font-size: 14px; color: #555; margin: 0 0 10px; }
+body.dark .agents p { color: #aaa; }
+.agent-url { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+.agent-url code {
+  flex: 1; min-width: 220px; padding: 8px 10px; border-radius: 8px; font-size: 13px;
+  background: #f1f3f5; border: 1px solid #dee2e6; overflow-wrap: anywhere;
+}
+body.dark .agent-url code { background: #1e1e22; border-color: #343a40; color: #e9ecef; }
+.agent-list .invite { border-color: #dee2e6; }
+body.dark .agent-list .invite { border-color: #343a40; }

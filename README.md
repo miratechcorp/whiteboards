@@ -68,12 +68,35 @@ Free-plan limits for live sessions (Durable Objects on Workers Free):
 
 A team of about ten drawing for an hour sends well under the daily allowance.
 
+## AI agents (MCP)
+
+The Worker is also a remote MCP server at `https://whiteboard.orangecastle.net/mcp`, so an agent such as Claude can read and draw on boards.
+
+How an agent signs in (OAuth): when you connect, the agent opens the whiteboard's own sign-in (Cloudflare Access email code), then a consent page asking whether to let it use your boards. The agent then acts as you, with exactly your access: boards you own or edit it can draw on, boards you only view it can read. Its changes go through the live room, so everyone on the board sees them at once. Nothing to copy or paste, and you can disconnect any agent from the "AI agents" section on the Boards page. Tokens last an hour and refresh for 30 days.
+
+Connect it:
+- Claude (web, desktop, mobile): Settings, Connectors, Add custom connector, paste `https://whiteboard.orangecastle.net/mcp`, then Connect and sign in.
+- Claude Code: `claude mcp add --transport http whiteboard https://whiteboard.orangecastle.net/mcp`, then run `/mcp` and sign in.
+
+Tools:
+- `list_boards`: boards you can open, with your role on each.
+- `create_board`: a new board you own.
+- `get_board`: a board's elements (ids, kind, text, position, size, colour, arrow ends).
+- `add_elements`: stickies, shapes (rectangle, ellipse, diamond), architecture icons, text, lines and arrows that connect elements. Stickies take an event storming role (event, command, actor, aggregate, policy, read_model, external_system, hotspot) for the standard colours, and elements without a position are laid out left to right.
+- `update_elements`: move, resize, recolour or re-text elements.
+- `delete_elements`: remove elements (arrows that joined them are left loose).
+- `find_icons`: search the architecture icons (generic, AWS, Azure) by name.
+
+Required Access setting: the MCP and OAuth endpoints must be reachable without the Access sign-in, because an agent can't type an email code. In Zero Trust, Access, Applications, add a self-hosted application named "Whiteboard agents" for `whiteboard.orangecastle.net` with the paths `/mcp`, `/oauth` and `/.well-known`, and a policy with the action Bypass and the selector Everyone. The more specific paths win over the main app, so the rest of the site stays behind sign-in. `/authorize` stays behind Access, which is how the agent's user is identified, and `/mcp` accepts only the tokens issued there.
+
+Free-plan note: OAuth grants and tokens live in the `whiteboard-oauth` KV namespace (1,000 writes a day on Workers Free; each sign-in or refresh is a few writes).
+
 ## API
 
 `GET /api/me` · `GET /api/invites` · `POST /api/invites/:id/accept|decline` · `GET|POST /api/boards` ·
 `GET|PATCH|DELETE /api/boards/:id` · `GET /api/boards/:id/ws` (WebSocket) · `PUT /api/boards/:id/thumbnail` ·
 `GET|POST /api/boards/:id/members` · `PATCH|DELETE /api/boards/:id/members/:email` · `GET|PUT /api/boards/:id/files/:fileId`.
-Board contents are saved through the WebSocket only.
+`GET /api/agents` · `DELETE /api/agents/:id` (connected agents). Board contents are saved through the WebSocket or the MCP tools.
 
 ## Develop
 
@@ -90,5 +113,5 @@ deploying through the Cloudflare API.
 ## Next ideas
 
 - Self-host Excalidraw (Vite build + Workers static assets) instead of esm.sh
-- Event-storming templates (colour-coded notes for events, commands, aggregates, policies); board folders/search
+- Board folders/search
 - Images in R2 instead of D1 rows (current limit about 1.4 MB per image)

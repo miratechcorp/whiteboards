@@ -158,6 +158,13 @@ function Home() {
   const [error, setError] = useState(null);
   const [me, setMe] = useState("");
   const [quota, setQuota] = useState(null);
+  const [agents, setAgents] = useState([]);
+  const [copied, setCopied] = useState(false);
+  const mcpUrl = location.origin + "/mcp";
+
+  function loadAgents() {
+    api("GET", "/api/agents").then(function (d) { setAgents(d.agents || []); }).catch(function () {});
+  }
 
   function load() {
     api("GET", "/api/boards").then(function (d) {
@@ -172,7 +179,22 @@ function Home() {
     applyTheme(getTheme());
     load();
     api("GET", "/api/me").then(function (d) { setMe(d.email); if (d.limit) setQuota(d); }).catch(function () {});
+    loadAgents();
   }, []);
+
+  async function disconnect(a) {
+    if (!confirm("Disconnect “" + a.name + "”? It will stop working on your boards straight away.")) return;
+    try { await api("DELETE", "/api/agents/" + encodeURIComponent(a.id)); } catch (e) { alert("That didn’t work. Try again."); }
+    loadAgents();
+  }
+
+  function copyMcp() {
+    if (!navigator.clipboard) return;
+    navigator.clipboard.writeText(mcpUrl).then(function () {
+      setCopied(true);
+      setTimeout(function () { setCopied(false); }, 1500);
+    }).catch(function () {});
+  }
 
   async function createBoard() {
     try {
@@ -265,7 +287,20 @@ function Home() {
           actions: h("button", { className: "icon-btn", title: "Leave this board", onClick: function (ev) { leave(b, ev); } }, "Leave"),
         });
       }))
-    ) : null
+    ) : null,
+    h("div", { className: "agents" },
+      h("h2", null, "AI agents"),
+      h("p", null, "Let an AI agent such as Claude read and draw on your boards. It works as you, so it can change only the boards you can edit. Add this address as a custom connector:"),
+      h("div", { className: "agent-url" },
+        h("code", null, mcpUrl),
+        h("button", { className: "btn", onClick: copyMcp }, copied ? "Copied" : "Copy")),
+      agents.length ? h("div", { className: "agent-list" }, agents.map(function (a) {
+        return h("div", { key: a.id, className: "invite" },
+          h("span", null, h("b", null, a.name), a.domain ? " (" + a.domain + ")" : "",
+            a.created ? " · connected " + new Date(a.created * 1000).toLocaleDateString() : ""),
+          h("button", { className: "btn", onClick: function () { disconnect(a); } }, "Disconnect"));
+      })) : null
+    )
   );
 }
 
