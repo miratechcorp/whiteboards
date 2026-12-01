@@ -1,0 +1,4 @@
+node_modules/
+.wrangler/
+worker/*.txt
+.dev.vars

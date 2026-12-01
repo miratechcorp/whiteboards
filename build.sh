@@ -1,0 +1,7 @@
+#!/bin/sh
+# Copies the front-end files next to the worker as text modules.
+set -e
+cd "$(dirname "$0")"
+cp public/index.html worker/index.txt
+cp public/app.js worker/app.txt
+cp public/styles.css worker/styles.txt

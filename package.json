@@ -1,0 +1,14 @@
+{
+  "name": "whiteboard",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "./build.sh",
+    "dev": "./build.sh && wrangler dev --var AUTH_MODE:off",
+    "db:init": "wrangler d1 execute whiteboard --remote --file=schema.sql",
+    "deploy": "./build.sh && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

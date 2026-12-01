@@ -1,0 +1,20 @@
+name = "whiteboard"
+main = "worker/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = false
+
+[[rules]]
+type = "Text"
+globs = ["**/*.txt"]
+fallthrough = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "whiteboard"
+database_id = "REPLACE_WITH_D1_ID"
+
+[vars]
+AUTH_MODE = "access"
+TEAM_DOMAIN = "little-shadow-d02c.cloudflareaccess.com"
+POLICY_AUD = "REPLACE_WITH_ACCESS_AUD"
+# ALLOWED_EMAILS (owner addresses, comma separated) is a secret: wrangler secret put ALLOWED_EMAILS
